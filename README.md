@@ -11,6 +11,8 @@ A self-hosted Markdown notes app: you write in the browser or on your phone, and
   <img src=".github/assets/hero-light.webp" alt="Markton with a project note open: the note list on the left, the note with its properties and a milestones table in the middle, and the outline, backlinks and properties on the right" width="1440">
 </picture>
 
+![A 23-second demo: a new note typed in Formatted mode, with a link to another note picked from the suggestions, a task with a due date and a tip callout from the / menu, then the same note in Read mode, first in the light theme and then in the dark one](.github/assets/demo.webp)
+
 Your notes are plain `.md` files in ordinary folders, which you can open with any text editor or with Obsidian. Markton runs in a single container, with no database and no production dependencies, can back your notes up to a git repository, and gives your AI agents an API and an MCP server. Encrypted notes are encrypted in your browser and are built to hold up against a server you don't trust.
 
 Markton is for one person: a single account, on as many devices as you like. [Install it with one command](#install).

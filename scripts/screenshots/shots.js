@@ -11,7 +11,7 @@ const open = (folders) => ({ 'markton:pastas-abertas': JSON.stringify(folders) }
 // Separadores abertos num espaço ('' é o principal), como a app os guarda
 const tabs = (space, paths) => ({ ['markton:separadores' + (space ? ':' + space : '')]: JSON.stringify({ paths, active: paths[paths.length - 1], preview: null }) });
 
-module.exports = ({ newPage, go, settle, snap, save, sideBySide, pixels, encodeGif, OUT, written }) => {
+module.exports = ({ newPage, go, settle, snap, save, sideBySide, pixels, encodeGif, animatedWebp, demo, OUT, written }) => {
   // O ecrã principal: a nota, a lista e o painel «About this note»
   async function hero(browser, server, dark) {
     const page = await newPage(browser, server, {
@@ -135,6 +135,142 @@ module.exports = ({ newPage, go, settle, snap, save, sideBySide, pixels, encodeG
     async api({ browser, server }) {
       const page = await newPage(browser, server, { hash: '/ajuda/api/clientes' });
       await save('api', await snap(page));
+      await page.context().close();
+    },
+
+    // A imagem das partilhas do repositório (Settings → Social preview no GitHub): 1280 × 640 PNG, com o nome, a
+    // frase do README e o ecrã principal. As letras são as da app (public/vendor/fonts), embutidas na página
+    async 'social-preview'({ browser, server }) {
+      const app = await newPage(browser, server, {
+        hash: workNote('Projects/Website relaunch'),
+        storage: { ...open(['Work/Projects', 'Work/Meetings']), ...tabs('Work', ['Work/Projects', 'Work/Meetings/2026-11-10 Weekly sync', 'Work/Projects/Website relaunch']) }
+      });
+      const screen = await snap(app);
+      await app.context().close();
+      const pub = path.join(__dirname, '..', '..', 'public');
+      const font = (f) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(pub, 'vendor', 'fonts', f)).toString('base64');
+      const icon = 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(pub, 'icon.svg')).toString('base64');
+      const context = await browser.newContext({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1, colorScheme: 'light' });
+      const page = await context.newPage();
+      await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+        @font-face { font-family: Serif; font-weight: 400; src: url(${font('source-serif-4-latin-400-normal.woff2')}); }
+        @font-face { font-family: Serif; font-weight: 600; src: url(${font('source-serif-4-latin-600-normal.woff2')}); }
+        * { margin: 0; box-sizing: border-box; }
+        body { width: 1280px; height: 640px; overflow: hidden; position: relative; background: #1F6B4A; color: #F2F4EF; font-family: Serif, Georgia, serif; }
+        .text { position: absolute; left: 80px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
+        .name { display: flex; align-items: center; gap: 22px; font-size: 84px; font-weight: 600; letter-spacing: -1px; }
+        .name img { width: 84px; height: 84px; border-radius: 20px; box-shadow: 0 0 0 2px rgba(242, 244, 239, .35); }
+        .tagline { margin-top: 30px; font-size: 44px; line-height: 1.15; }
+        .sub { margin-top: 22px; font-size: 24px; line-height: 1.4; color: rgba(242, 244, 239, .78); }
+        .shot { position: absolute; left: 600px; top: 96px; width: 1056px; border-radius: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+      </style>
+      <div class="text">
+        <div class="name"><img src="${icon}" alt="">Markton</div>
+        <div class="tagline">A self-hosted<br>Markdown notes app</div>
+        <div class="sub">Plain .md files on your own server, an editor in the browser, an API and MCP for your agents.</div>
+      </div>
+      <img class="shot" src="data:image/png;base64,${screen.toString('base64')}" alt="">`);
+      await page.evaluate(() => document.fonts.ready);
+      const png = await page.screenshot({ type: 'png' });
+      fs.writeFileSync(path.join(OUT, 'social-preview.png'), png);
+      written.push(['social-preview.png', png.length]);
+      console.log(`social-preview.png  ${(png.length / 1024).toFixed(0)} KB`);
+      await context.close();
+    },
+
+    // A demonstração animada do README (WebP): escrever no modo Formatado, uma [[ligação]], uma tarefa com data e um
+    // callout, e depois o modo Ler, primeiro no tema claro e depois no escuro. Cria e grava uma nota: fica depois das
+    // capturas paradas, que mostram a lista de notas
+    async demo({ browser, server }) {
+      const page = await newPage(browser, server, {
+        width: 1200, height: 720, hash: note('Ideas'),
+        storage: { ...open(['Home', 'Recipes']), 'markton:painel-escondido': 'true' }
+      });
+      // O relógio da página para, e só anda o que cada fotograma dura: o que depende do tempo (as sugestões, a
+      // gravação automática, «Saved just now») acontece sempre no mesmo fotograma, por mais lenta que seja a máquina
+      await page.clock.pauseAt(demo.NOW + 60 * 1000);
+      let pending = 0;
+      page.on('request', () => { pending++; });
+      page.on('requestfinished', () => { pending--; });
+      page.on('requestfailed', () => { pending--; });
+      const idle = async () => { for (let i = 0; i < 100 && pending > 0; i++) await page.waitForTimeout(20); await page.waitForTimeout(60); };
+      const frames = [];
+      // Um fotograma que fica `ms` no ecrã. O cursor do texto desenha-se à parte, sem piscar
+      const shot = async (ms) => {
+        await page.clock.runFor(100);
+        await idle();
+        await page.evaluate(() => {
+          const sel = getSelection();
+          const content = document.activeElement && document.activeElement.closest && document.activeElement.closest('.cm-content');
+          if (!content || !sel.rangeCount || !sel.isCollapsed) return;
+          const range = sel.getRangeAt(0);
+          let r = range.getClientRects()[0];
+          if (!r || !r.height) {
+            const node = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+            const line = node.closest('.cm-line') || node;
+            const lr = line.getBoundingClientRect();
+            const size = parseFloat(getComputedStyle(line).fontSize);
+            r = { left: lr.left + parseFloat(getComputedStyle(line).paddingLeft), top: lr.top + (lr.height - size * 1.25) / 2, height: size * 1.25 };
+          }
+          const c = document.createElement('div');
+          c.id = 'demo-caret';
+          c.style.cssText = `position:fixed;left:${Math.round(r.left)}px;top:${Math.round(r.top)}px;width:2px;height:${Math.round(r.height)}px;background:var(--ink);z-index:9999;pointer-events:none`;
+          document.body.append(c);
+        });
+        frames.push({ png: await snap(page), duration: ms });
+        await page.evaluate(() => { const c = document.getElementById('demo-caret'); if (c) c.remove(); });
+        if (ms > 100) await page.clock.runFor(ms - 100);
+      };
+      // Escreve `text` aos bocados de `step` letras, um fotograma por bocado; o último fica `hold` ms
+      const type = async (text, { step = 2, ms = 90, hold = ms } = {}) => {
+        const parts = text.match(new RegExp(`[^]{1,${step}}`, 'gu'));
+        for (const [i, p] of parts.entries()) { await page.keyboard.type(p); await shot(i === parts.length - 1 ? hold : ms); }
+      };
+      const key = async (k, ms) => { await page.keyboard.press(k); await shot(ms); };
+
+      await shot(900);
+      // Uma nota nova, a partir do Abrir rápido
+      await key('Control+p', 300);
+      await type('Housewarming', { step: 3, hold: 600 });
+      await key('Enter', 700);
+      // Texto, com uma ligação a outra nota escolhida nas sugestões
+      await type('Saturday at 7 pm. Everyone brings a dish, and I make the ', { hold: 300 });
+      await type('[[Lem', { step: 1, ms: 120, hold: 1000 });
+      await key('Enter', 700);
+      // Uma tarefa com data, pelo menu /
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await type('/due', { step: 1, ms: 120, hold: 800 });
+      await key('Enter', 700);
+      await key('ArrowDown', 250);
+      await key('ArrowDown', 500);
+      await key('Enter', 500);
+      await type('Order the drinks', { hold: 700 });
+      // Um callout, pelo menu /
+      await page.keyboard.press('End');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await type('/callout', { step: 2, ms: 120, hold: 700 });
+      await key('Enter', 700);
+      await key('ArrowDown', 500);
+      // (sem fotograma com o texto de exemplo selecionado: a barra que aparece sobre a seleção muda de sítio de uma
+      // vez para a outra)
+      await page.keyboard.press('Enter');
+      await type('Free parking behind the library after 6 pm.', { hold: 900 });
+      // O modo Ler
+      await key('Control+Shift+L', 2200);
+      // E o tema escuro, pelo menu da conta
+      await page.click('#accountBtn');
+      await shot(800);
+      await page.locator('.popover button', { hasText: 'Dark theme' }).click();
+      await page.mouse.move(800, 560); // o rato sai da lista de notas
+      await shot(2600);
+
+      const { webp, frames: n } = await animatedWebp(frames, 0.9);
+      const seconds = frames.reduce((t, f) => t + f.duration, 0) / 1000;
+      fs.writeFileSync(path.join(OUT, 'demo.webp'), webp);
+      written.push(['demo.webp', webp.length]);
+      console.log(`demo.webp  ${(webp.length / 1024).toFixed(0)} KB, ${n} frames, ${seconds.toFixed(1)} s`);
       await page.context().close();
     },
 
