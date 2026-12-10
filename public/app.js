@@ -1287,6 +1287,7 @@
     state.allDocs = data.docs;
     state.allFolders = data.folders;
     state.spaces = Array.isArray(data.espacos) ? data.espacos : [];
+    const spacesBefore = JSON.stringify([state.space, state.spaceInfos]);
     state.spaceInfos = Array.isArray(data.espacosInfo) ? data.espacosInfo : [];
     state.folderColors = data.coresPastas && typeof data.coresPastas === 'object' ? data.coresPastas : {};
     // (durante a mudança de nome do espaço ativo, o nome antigo já não está na lista: não é um espaço perdido)
@@ -1311,6 +1312,9 @@
       updateFavButton();
       viewsChanged();
     }
+    // O menu de espaços aberto foi desenhado com os espaços de antes: aberto logo a seguir a carregar a página (ainda
+    // sem a lista) ficava só com «Gerir espaços…», e depois de restaurar um espaço não o mostrava
+    if (JSON.stringify([state.space, state.spaceInfos]) !== spacesBefore) refreshSpaceMenu();
   }
 
   function touchListEntry(p, updated) {
@@ -2037,6 +2041,11 @@
     ], { fit: true });
   }
   $('#spaceBtn').addEventListener('click', () => spaceMenu());
+  function refreshSpaceMenu() {
+    if (!popover || popoverAnchor !== $('#spaceBtn')) return;
+    closePopover();
+    spaceMenu();
+  }
   // Alt+S e o comando «Mudar de espaço…»: escolhe-se pelo nome, como no abrir rápido
   function pickSpace() { openQuick('', 'space'); }
 
