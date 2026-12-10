@@ -71,10 +71,70 @@
     toDOM() { const s = document.createElement('span'); s.className = 'cm-lp-hr'; return s; }
   }
 
-  class LangWidget extends WidgetType {
-    constructor(lang) { super(); this.lang = lang; }
-    eq(o) { return o.lang === this.lang; }
-    toDOM() { const s = document.createElement('span'); s.className = 'cm-lp-lang'; s.textContent = this.lang || t('livepreview.codigo'); return s; }
+  // Botão de copiar código (js/markdown.js): copia o texto guardado no widget, sem mexer no cursor nem no documento.
+  // Se não der para copiar, seleciona o código no editor (from/to: em relação ao sítio do widget) para o Ctrl+C.
+  function copyButton(view, widget, dom, inline) {
+    const btn = window.MarktonMarkdown.copyButton(inline);
+    btn.classList.add('cm-lp-copy');
+    // o mousedown não chega ao editor: nem o cursor salta para o bloco nem o editor perde o foco
+    btn.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      window.MarktonMarkdown.copyCode(btn, {
+        text: widget.text,
+        select: () => {
+          const pos = view.posAtDOM(dom);
+          view.dispatch({ selection: { anchor: pos + widget.from, head: pos + widget.to } });
+          view.focus();
+        }
+      });
+    });
+    return btn;
+  }
+  // A primeira linha de um bloco ``` (fora do cursor): a língua e o botão de copiar
+  class CodeHeadWidget extends WidgetType {
+    constructor(lang, text, from, to) { super(); this.lang = lang; this.text = text; this.from = from; this.to = to; }
+    eq(o) { return o.lang === this.lang && o.text === this.text && o.from === this.from && o.to === this.to; }
+    toDOM(view) {
+      const head = document.createElement('span');
+      head.className = 'cm-lp-codehead';
+      const s = document.createElement('span');
+      s.className = 'cm-lp-lang';
+      s.textContent = this.lang || t('livepreview.codigo');
+      head.append(s, copyButton(view, this, head, false));
+      return head;
+    }
+    ignoreEvent() { return true; }
+  }
+  // Código com três ou mais crases no meio do texto (```assim```): um botão pequeno logo a seguir
+  class InlineCopyWidget extends WidgetType {
+    constructor(text, from, to) { super(); this.text = text; this.from = from; this.to = to; }
+    eq(o) { return o.text === this.text && o.from === this.from && o.to === this.to; }
+    toDOM(view) {
+      const wrap = document.createElement('span');
+      wrap.className = 'cm-lp-copywrap';
+      wrap.append(copyButton(view, this, wrap, true));
+      return wrap;
+    }
+    ignoreEvent() { return true; }
+  }
+  // O texto de um bloco ```: as linhas entre as cercas, sem o recuo (ou o "> ") que a cerca de abertura tem antes
+  function fencedText(doc, first, last, closed, prefix) {
+    const lines = [];
+    const end = closed ? last - 1 : last;
+    for (let l = first + 1; l <= end; l++) {
+      const text = doc.line(l).text;
+      if (text.startsWith(prefix)) lines.push(text.slice(prefix.length));
+      else { const ws = text.length - text.trimStart().length; lines.push(text.slice(Math.min(ws, prefix.length))); }
+    }
+    return { text: lines.join('\n'), from: first + 1 <= end ? doc.line(first + 1).from : null, to: first + 1 <= end ? doc.line(end).to : null };
+  }
+  // O que se copia de `código` no meio do texto: como no CommonMark, as mudanças de linha passam a espaços e tira-se
+  // um espaço de cada lado (se os houver dos dois lados e o código não for só espaços)
+  function inlineText(s) {
+    const v = s.replace(/\r?\n/g, ' ');
+    return /^ .*[^ ].* $/.test(v) || /^ [^ ] $/.test(v) ? v.slice(1, -1) : v;
   }
 
   class ImageWidget extends WidgetType {
@@ -446,8 +506,14 @@
           if (!touches(n.from, n.to)) {
             const marks = n.node.getChildren('CodeMark');
             const firstLine = doc.line(first);
-            if (marks[0]) decos.push(Decoration.replace({ widget: new LangWidget(lang) }).range(marks[0].from, firstLine.to));
-            if (marks.length > 1 && last !== first) hide(marks[marks.length - 1].from, marks[marks.length - 1].to);
+            const closed = marks.length > 1 && last !== first;
+            if (marks[0]) {
+              const body = fencedText(doc, first, last, closed, firstLine.text.slice(0, marks[0].from - firstLine.from));
+              const at = marks[0].from;
+              const sel = body.from === null ? [firstLine.to - at, firstLine.to - at] : [body.from - at, body.to - at];
+              decos.push(Decoration.replace({ widget: new CodeHeadWidget(lang, body.text, sel[0], sel[1]) }).range(marks[0].from, firstLine.to));
+            }
+            if (closed) hide(marks[marks.length - 1].from, marks[marks.length - 1].to);
           }
           return false;
         }
@@ -530,7 +596,15 @@
         if (name === 'EmphasisMark' || name === 'StrikethroughMark') { if (!lineActive(n.from)) hide(n.from, n.to); return false; }
         if (name === 'InlineCode') {
           decos.push(Decoration.mark({ class: 'cm-lp-code' }).range(n.from, n.to));
-          if (!lineActive(n.from)) for (const cm of n.node.getChildren('CodeMark')) hide(cm.from, cm.to);
+          const marks = n.node.getChildren('CodeMark');
+          if (!lineActive(n.from)) {
+            for (const cm of marks) hide(cm.from, cm.to);
+            // com três ou mais crases (```assim```), um botão de copiar; com uma ou duas não
+            if (marks.length > 1 && marks[0].to - marks[0].from >= 3) {
+              const a = marks[0].to; const b = marks[marks.length - 1].from;
+              decos.push(Decoration.widget({ widget: new InlineCopyWidget(inlineText(state.sliceDoc(a, b)), a - n.to, b - n.to), side: 1 }).range(n.to));
+            }
+          }
           return false;
         }
         if (name === 'Blockquote') {

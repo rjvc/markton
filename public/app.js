@@ -6064,10 +6064,16 @@
     return root;
   }
 
+  // Os botões de copiar código não vão para o HTML exportado nem copiado
+  function withoutCopyButtons(root) {
+    root.querySelectorAll('.code-copy').forEach((n) => n.remove());
+    root.querySelectorAll('code.code-click').forEach((n) => { for (const a of ['class', 'tabindex', 'role', 'title', 'aria-label']) n.removeAttribute(a); });
+    return root;
+  }
   async function exportHtml() {
     await render();
     const clone = els.preview.cloneNode(true);
-    clone.querySelectorAll('.code-copy').forEach((n) => n.remove());
+    withoutCopyButtons(clone);
     plainDueDates(clone);
     clone.querySelectorAll('a.wikilink').forEach((a) => a.replaceWith(el('span', { class: 'wikilink', text: a.textContent })));
     // as vistas saem como estão agora, paradas: as tarefas deixam de se poder marcar ou abrir
@@ -7032,7 +7038,7 @@ ${clone.innerHTML}
     if (a === 'history') showHistory();
     if (a === 'share') showShare();
     if (a === 'copy-md') toast((await copyText(editor.getValue())) ? t('app.exportar.mdCopiado') : t('app.exportar.naoCopiou'));
-    if (a === 'copy-html') { await render(); toast((await copyText(plainDueDates(els.preview.cloneNode(true)).innerHTML)) ? t('app.exportar.htmlCopiado') : t('app.exportar.naoCopiou')); }
+    if (a === 'copy-html') { await render(); toast((await copyText(withoutCopyButtons(plainDueDates(els.preview.cloneNode(true))).innerHTML)) ? t('app.exportar.htmlCopiado') : t('app.exportar.naoCopiou')); }
     if (a === 'export-md') download(nameOf(state.path) + '.md', editor.getValue(), 'text/markdown;charset=utf-8');
     if (a === 'export-html') exportHtml();
     if (a === 'export-pdf') exportPdf();
@@ -8267,16 +8273,9 @@ ${clone.innerHTML}
   for (const g of groups) g.previewPane.addEventListener('scroll', () => { if (g === G) requestAnimationFrame(updateActiveHeading); }, { passive: true });
 
   // Pré-visualização: copiar blocos de código e seguir [[ligações]] (nos dois painéis: o clique dá antes o foco ao dele)
+  for (const g of groups) MarktonMarkdown.bindCodeCopy(g.preview);
   for (const g of groups) g.preview.addEventListener('click', async (e) => {
-    const copy = e.target.closest('.code-copy');
-    if (copy) {
-      const code = copy.closest('.code-block')?.querySelector('pre code');
-      if (!code) return;
-      const ok = await copyText(code.textContent);
-      copy.textContent = ok ? t('comum.copiado') : t('comum.falhou');
-      setTimeout(() => { copy.textContent = t('comum.copiar'); }, 1500);
-      return;
-    }
+    if (e.target.closest('.code-copy, code.code-click')) return;
     const wiki = e.target.closest('a.wikilink');
     if (wiki) {
       e.preventDefault();

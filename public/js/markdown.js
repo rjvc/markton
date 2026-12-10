@@ -7,6 +7,128 @@
   const { t } = I18N;
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // Botão de copiar do código escrito com três ou mais crases (blocos ``` e ```assim``` no meio do texto), aqui, no
+  // texto formatado (js/livepreview.js) e na página pública. Copia o texto tal como está, sem as crases nem a língua.
+  // O navigator.clipboard só existe num contexto seguro (HTTPS ou localhost): por http simples copia-se por uma
+  // textarea escondida e document.execCommand('copy'); se nem isso der, seleciona-se o código para o Ctrl+C.
+  const COPY_ICON = '<svg class="code-copy-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">' +
+    '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/>' +
+    '<path d="M3.5 10.5h-.5A1.5 1.5 0 0 1 1.5 9V3A1.5 1.5 0 0 1 3 1.5h6A1.5 1.5 0 0 1 10.5 3v.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+  // O HTML do botão; inline: só o ícone, para caber numa linha de texto
+  const copyButtonHtml = (inline) => `<button type="button" class="code-copy${inline ? ' code-copy-inline' : ''}" aria-label="${escapeHtml(t('codigoCopiar.rotulo'))}">` +
+    COPY_ICON + (inline ? '' : `<span class="code-copy-text">${escapeHtml(t('comum.copiar'))}</span>`) + '</button>';
+  function copyButton(inline) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = copyButtonHtml(inline);
+    return tpl.content.firstChild;
+  }
+  // O texto de um bloco: o markdown-it deixa sempre a mudança de linha do fim, que não se copia (colado num
+  // terminal, já corria o último comando)
+  const blockText = (s) => String(s).replace(/\r?\n$/, '');
+  // O código ao lado do botão (no .code-block, ou o <code> logo antes, no código no meio do texto)
+  function codeOfButton(btn) {
+    if (btn.tagName === 'CODE') return btn; // código com uma crase: copia-se clicando nele
+    const block = btn.closest('.code-block');
+    if (block) return block.querySelector('pre code');
+    const prev = btn.previousElementSibling;
+    return prev && prev.tagName === 'CODE' ? prev : null;
+  }
+  async function writeClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext !== false) {
+      try { await navigator.clipboard.writeText(text); return true; } catch { /* tenta a textarea */ }
+    }
+    const active = document.activeElement;
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', ''); // num telemóvel não abre o teclado
+    ta.setAttribute('aria-hidden', 'true');
+    ta.tabIndex = -1;
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;pointer-events:none';
+    document.body.append(ta);
+    let ok = false;
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      ok = document.execCommand('copy');
+    } catch { ok = false; }
+    ta.remove();
+    if (active && active !== document.body && active.isConnected && active.focus) active.focus({ preventScroll: true });
+    return ok;
+  }
+  // Uma só região aria-live para os leitores de ecrã (os botões mudam de texto, mas o aria-label não)
+  let liveRegion = null;
+  function announce(msg) {
+    if (!liveRegion || !liveRegion.isConnected) {
+      liveRegion = document.createElement('div');
+      liveRegion.className = 'sr-only code-copy-status';
+      liveRegion.setAttribute('role', 'status');
+      liveRegion.setAttribute('aria-live', 'polite');
+      document.body.append(liveRegion);
+    }
+    liveRegion.textContent = '';
+    setTimeout(() => { liveRegion.textContent = msg; }, 30);
+  }
+  function selectContents(node) {
+    const sel = window.getSelection();
+    const r = document.createRange();
+    r.selectNodeContents(node);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+  const copyKey = () => (/Mac|iPhone|iPad/.test(navigator.platform || '') ? '\u2318C' : 'Ctrl+C');
+  // Copia e mostra o resultado no botão. opts.text: o que copiar (por omissão, o código ao lado do botão);
+  // opts.select(): o que fazer se não der para copiar (por omissão, selecionar o código)
+  async function copyCode(btn, opts = {}) {
+    const code = codeOfButton(btn);
+    const text = opts.text !== undefined ? opts.text : (code ? (code.closest('pre') ? blockText(code.textContent) : code.textContent) : '');
+    const ok = await writeClipboard(text);
+    if (!ok) {
+      if (opts.select) opts.select(); else if (code) selectContents(code);
+    }
+    const label = btn.querySelector('.code-copy-text');
+    const msg = ok ? t('comum.copiado') : t('codigoCopiar.prima', { tecla: copyKey() });
+    // sem texto no botão (o pequeno, e o código com uma crase), a mensagem aparece num balão (CSS, data-msg)
+    if (label) label.textContent = msg; else btn.dataset.msg = msg;
+    btn.classList.toggle('copied', ok);
+    btn.classList.toggle('copy-failed', !ok);
+    announce(ok ? t('codigoCopiar.copiado') : t('codigoCopiar.selecionado', { tecla: copyKey() }));
+    clearTimeout(btn._copyTimer);
+    btn._copyTimer = setTimeout(() => {
+      if (label) label.textContent = t('comum.copiar');
+      delete btn.dataset.msg;
+      btn.classList.remove('copied', 'copy-failed');
+    }, ok ? 1600 : 4000);
+    return ok;
+  }
+  // Os botões de copiar e o código com uma crase (que se copia com um clique) numa página desenhada: a
+  // pré-visualização (o modo Ler) e a página pública. Um clique que deixa texto selecionado (arrastar, duplo ou
+  // triplo clique) não copia: o primeiro clique espera um pouco para ver se vem outro.
+  const CLICK_WAIT = 400;
+  function bindCodeCopy(root) {
+    let pending = null;
+    const cancel = () => { clearTimeout(pending); pending = null; };
+    const selected = () => { const sel = window.getSelection(); return Boolean(sel && !sel.isCollapsed && sel.toString()); };
+    root.addEventListener('click', (e) => {
+      const btn = e.target.closest('.code-copy');
+      if (btn && root.contains(btn)) { e.preventDefault(); copyCode(btn); return; }
+      const code = e.target.closest('code.code-click');
+      if (!code || !root.contains(code) || code.closest('a')) return; // numa ligação, o clique segue a ligação
+      cancel();
+      if (e.detail > 1 || selected()) return;
+      pending = setTimeout(() => { pending = null; if (!selected()) copyCode(code); }, CLICK_WAIT);
+    });
+    root.addEventListener('keydown', (e) => {
+      const code = e.target.closest && e.target.closest('code.code-click');
+      if (!code || code.closest('a') || (e.key !== 'Enter' && e.key !== ' ') || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      copyCode(code);
+    });
+    // um duplo clique (ou toque) no código seleciona-o e fica no modo em que está
+    const own = (e) => e.target instanceof Element && e.target.closest('code.code-click, .code-copy');
+    for (const type of ['dblclick', 'pointerup']) root.addEventListener(type, (e) => { if (own(e)) e.stopPropagation(); });
+  }
+
   // Imagens de outros sites. Quem abre uma nota com uma destas imagens faz um pedido a esse site, que fica a
   // saber o endereço IP e a hora. Modos: 'sempre' carrega, 'pedir' põe um botão no lugar de cada imagem,
   // 'nunca' não carrega. O que já se pediu para mostrar fica à vista até recarregar a página.
@@ -402,8 +524,18 @@
         try { body = hljs.highlight(t.content, { language: info, ignoreIllegals: true }).value; cls = ` class="hljs language-${escapeHtml(info)}"`; } catch { /* sem realce */ }
       }
       return `<div class="code-block"${lineAttr(t)}><div class="code-head"><span class="dots"><i></i><i></i><i></i></span>` +
-        `<span class="lang">${escapeHtml(info || I18N.t('markdown.texto'))}</span><button type="button" class="code-copy">${escapeHtml(I18N.t('comum.copiar'))}</button></div>` +
+        `<span class="lang">${escapeHtml(info || I18N.t('markdown.texto'))}</span>${copyButtonHtml(false)}</div>` +
         `<pre><code${cls}>${body}</code></pre></div>\n`;
+    };
+    // Código no meio do texto: com três ou mais crases (```assim```) leva um botão de copiar pequeno; com uma ou
+    // duas não (não estraga a seleção do texto)
+    md.renderer.rules.code_inline = (tokens, idx) => {
+      const t = tokens[idx];
+      const code = `<code>${escapeHtml(t.content)}</code>`;
+      // com uma ou duas, copia-se com um clique no próprio código (no Ler; no Formatado o clique põe lá o cursor)
+      if ((t.markup || '').length >= 3) return `<span class="code-inline-copy">${code}${copyButtonHtml(true)}</span>`;
+      return `<code class="code-click" tabindex="0" role="button" title="${escapeHtml(I18N.t('codigoCopiar.clicar'))}" ` +
+        `aria-label="${escapeHtml(I18N.t('codigoCopiar.rotuloTexto', { codigo: t.content }))}">${escapeHtml(t.content)}</code>`;
     };
     md.renderer.rules.table_open = (tokens, idx) => `<div class="table-wrap"${lineAttr(tokens[idx])}><table>\n`;
     md.renderer.rules.table_close = () => '</table></div>\n';
@@ -687,5 +819,5 @@
     };
   }
 
-  window.MarktonMarkdown = { create, externalImage, externalGen: () => externalGen, escapeHtml, pdfBox, PDF_SRC, headingsOf, findHeading, sectionOf, splitAnchor, dueChip };
+  window.MarktonMarkdown = { create, externalImage, externalGen: () => externalGen, escapeHtml, pdfBox, PDF_SRC, headingsOf, findHeading, sectionOf, splitAnchor, dueChip, copyCode, copyButton, blockText, bindCodeCopy };
 })();

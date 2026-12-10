@@ -2309,5 +2309,13 @@
   "app.arrastar.movidoPara": "\"{nome}\" movido para {destino}.",
   "app.arrastar.movidaPara": "\"{nome}\" movida para {destino}.",
   "app.arrastar.aRaiz": "a raiz",
-  "livepreview.aDesenhar": "A desenhar…"
+  "livepreview.aDesenhar": "A desenhar…",
+
+  // Botões de copiar código (js/markdown.js, js/livepreview.js)
+  "codigoCopiar.rotulo": "Copiar código",
+  "codigoCopiar.rotuloTexto": "Copiar código: {codigo}",
+  "codigoCopiar.clicar": "Clicar para copiar",
+  "codigoCopiar.copiado": "Código copiado",
+  "codigoCopiar.prima": "Prima {tecla}",
+  "codigoCopiar.selecionado": "Não foi possível copiar. O código está selecionado: prima {tecla}."
 });

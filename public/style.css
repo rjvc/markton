@@ -623,11 +623,31 @@ body.kb-open .slash-menu.docked { padding-bottom: 4px; }
 .sheet .code-head .dots i:nth-child(2) { background: #FEBC2E; }
 .sheet .code-head .dots i:nth-child(3) { background: #28C840; }
 .sheet .code-head .lang { flex: 1; text-transform: lowercase; }
-.sheet .code-copy {
+/* Botões de copiar código (js/markdown.js): à vista sempre; no computador mais discretos até se passar por cima */
+.code-copy {
   display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--graphite); font: 500 12px/1 var(--sans); cursor: pointer;
+  background: transparent; color: var(--graphite); font: 500 12px/1 var(--sans); cursor: pointer; position: relative;
+  opacity: .72; transition: opacity .15s, background-color .15s;
 }
-.sheet .code-copy:hover { background: var(--wash); color: var(--ink); }
+.code-copy-icon { flex: none; }
+.code-copy:hover, .code-copy:focus-visible, .code-copy.copied, .code-copy.copy-failed,
+.code-block:hover .code-copy, .cm-lp-codeblock:hover .code-copy { opacity: 1; }
+.code-copy:hover { background: var(--wash); color: var(--ink); }
+.code-copy.copied { color: var(--ok); }
+.code-copy.copy-failed { color: var(--danger); }
+@media (hover: none) { .code-copy { opacity: 1; } }
+/* O pequeno, ao lado de ```código``` no meio do texto: só o ícone, sem desfazer a linha */
+.code-copy.code-copy-inline { height: 1.45em; min-width: 1.45em; padding: 0 .2em; margin: 0 0 0 .15em; vertical-align: -.25em; justify-content: center; border-radius: 4px; }
+/* Código com uma crase, no Ler: copia-se com um clique */
+.sheet code.code-click { cursor: pointer; position: relative; }
+.sheet code.code-click:hover { background: color-mix(in srgb, var(--nib) 10%, var(--wash)); }
+/* A mensagem (Copiado) dos que não têm texto: um balão por cima */
+.code-copy-inline[data-msg]::after, code.code-click[data-msg]::after {
+  content: attr(data-msg); position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%);
+  padding: 3px 7px; border-radius: 5px; background: var(--ink); color: var(--sheet); font: 500 11px/1.3 var(--sans);
+  white-space: nowrap; pointer-events: none; z-index: 5;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .sheet .code-block pre { margin: 0; border: 0; border-radius: 0; background: transparent; }
 .sheet .table-wrap { overflow-x: auto; margin: 0 0 1em; }
 .sheet table { border-collapse: collapse; font-size: .95em; margin: 0; }
@@ -808,6 +828,8 @@ body.at-page .groups { flex: none; }
 .cm-editor.cm-lp .cm-lp-codeblock-first { border-radius: 8px 8px 0 0; padding-top: 4px; }
 .cm-editor.cm-lp .cm-lp-codeblock-last { border-radius: 0 0 8px 8px; padding-bottom: 4px; }
 .cm-lp-lang { font: 500 12px var(--sans); color: var(--graphite); text-transform: lowercase; }
+.cm-lp-codehead { display: inline-flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; vertical-align: top; }
+.cm-lp-codehead .code-copy { height: 24px; margin: 1px -8px 1px 0; }
 .cm-editor.cm-lp .cm-lp-tablesrc, .cm-editor.cm-lp .cm-lp-mathsrc { font-family: var(--mono); font-size: 14px; }
 .cm-lp-mathsrc-inline { font-family: var(--mono); font-size: .9em; }
 .cm-editor.cm-lp .cm-lp-quote { font-style: italic; padding-left: 36px; background: linear-gradient(var(--rule-strong), var(--rule-strong)) no-repeat 20px 0 / 2px 100%; }
@@ -1056,7 +1078,7 @@ body.at-page .bar-text { display: none; }
 .statusbar .stats b { font-weight: 400; color: var(--rule-strong); margin: 0 6px; }
 @media (max-width: 639px) { .statusbar .stats .chars { display: none; } }
 @media (max-width: 379px) { .statusbar .stats .reading { display: none; } }
-@media print { .statusbar { display: none !important; } .sheet .code-copy, .sheet .code-head .dots { display: none; } }
+@media print { .statusbar { display: none !important; } .code-copy, .sheet .code-head .dots { display: none; } }
 
 /* Referências (notas que apontam para esta) */
 .backlinks { border-top: 1px solid var(--rule); padding-top: 9px; max-height: 45%; overflow-y: auto; }
