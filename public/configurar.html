@@ -89,6 +89,11 @@
       <!-- 3. O segundo fator (opcional) -->
       <div class="setup-pane" data-passo="seguranca" hidden>
         <p class="login-sub" data-i18n="configurar.segurancaTexto"></p>
+        <!-- (só depois de recarregar a página: a password escrita no passo da conta já não está em memória) -->
+        <div class="field" id="mfaPassField" hidden>
+          <label for="mfaPass" data-i18n="login.password"></label>
+          <input id="mfaPass" type="password" autocomplete="current-password" maxlength="256">
+        </div>
         <div class="setup-choices" id="mfaChoices">
           <button type="button" class="btn login-submit" id="useTotp"><svg><use href="#i-shield"/></svg><span class="label" data-i18n="configurar.usarTotp"></span></button>
           <button type="button" class="btn login-submit" id="usePasskey"><svg><use href="#i-key"/></svg><span class="label" data-i18n="configurar.usarPasskey"></span></button>

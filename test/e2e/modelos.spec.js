@@ -85,26 +85,32 @@ test('nota do dia: cria Diário/AAAA-MM-DD com o modelo e reabre a mesma', async
 // O botão «Nota do dia» está na página desde o início, antes de o arranque ler a lista das notas (e com ela o modelo
 // «Nota do dia»). Um clique nessa altura criava a nota com o modelo por omissão («# Quinta-feira, 10 de dezembro…»)
 // em vez do escolhido. Aqui a lista do arranque fica retida até depois do clique: a nota tem de sair do modelo na mesma.
-test('nota do dia pedida antes de a lista chegar: usa o modelo na mesma', async ({ page, server }) => {
-  await loginOk(page, server);
-  await page.request.delete(server.base + '/api/pastas/' + encodeURIComponent('Diário') + '?tudo=1', h(server));
-  await page.request.post(server.base + '/api/docs', { data: { path: 'Modelos/Nota do dia', content: '# Dia {{data}}\n\n## Tarefas\n\n- [ ] {{cursor}}\n' }, ...h(server) });
-  let release;
-  const held = new Promise((r) => { release = r; });
-  let asked;
-  const listAsked = new Promise((r) => { asked = r; });
-  await page.route((u) => u.pathname === '/api/docs', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    asked();
-    await held;
-    await route.fallback();
+// Sem service worker: a lista fica retida com page.route, que não vê os pedidos que passam por ele (o Playwright avisa
+// disto). Se o service worker acabar de instalar antes do page.goto, toma conta da página e a lista vai direta ao
+// servidor: o teste ficava à espera de um pedido que a rota nunca via.
+test.describe('nota do dia antes da lista', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('nota do dia pedida antes de a lista chegar: usa o modelo na mesma', async ({ page, server }) => {
+    await loginOk(page, server);
+    await page.request.delete(server.base + '/api/pastas/' + encodeURIComponent('Diário') + '?tudo=1', h(server));
+    await page.request.post(server.base + '/api/docs', { data: { path: 'Modelos/Nota do dia', content: '# Dia {{data}}\n\n## Tarefas\n\n- [ ] {{cursor}}\n' }, ...h(server) });
+    let release;
+    const held = new Promise((r) => { release = r; });
+    let asked;
+    const listAsked = new Promise((r) => { asked = r; });
+    await page.route((u) => u.pathname === '/api/docs', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      asked();
+      await held;
+      await route.fallback();
+    });
+    await page.goto(server.base + '/');
+    await listAsked;
+    await page.click('#dailyBtn');
+    release();
+    await expect(title(page)).toHaveValue(/^\d{4}-\d\d-\d\d$/);
+    const dia = await title(page).inputValue();
+    await expect.poll(async () => (await page.request.get(server.base + '/api/docs/' + encodeURIComponent('Diário/' + dia), h(server))).json().then((d) => d.content), { timeout: 8000 })
+      .toBe(`# Dia ${dia}\n\n## Tarefas\n\n- [ ] \n`);
   });
-  await page.goto(server.base + '/');
-  await listAsked;
-  await page.click('#dailyBtn');
-  release();
-  await expect(title(page)).toHaveValue(/^\d{4}-\d\d-\d\d$/);
-  const dia = await title(page).inputValue();
-  await expect.poll(async () => (await page.request.get(server.base + '/api/docs/' + encodeURIComponent('Diário/' + dia), h(server))).json().then((d) => d.content), { timeout: 8000 })
-    .toBe(`# Dia ${dia}\n\n## Tarefas\n\n- [ ] \n`);
 });

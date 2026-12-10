@@ -1,7 +1,8 @@
 /* Markton: o assistente do primeiro arranque (sem conta). Os passos: o código de configuração (o que o servidor
  * escreveu nos registos), o utilizador e a password, o segundo fator (opcional), o backup (opcional) e a nota de
  * boas-vindas. A língua é a do browser (pt-* dá português, o resto inglês) e muda-se no rodapé. Os passos depois da
- * conta usam a API das Definições (/api/seguranca), já com a sessão. */
+ * conta usam a API das Definições (/api/seguranca), já com a sessão; recarregar a página nesses passos volta ao segundo
+ * fator. Fazer ou saltar o backup conclui o assistente no servidor: daí em diante, /configurar leva à app. */
 (() => {
   'use strict';
 
@@ -45,6 +46,7 @@
     $('#setupTitle').textContent = t(TITULOS[passo]);
     $('#setupStep').textContent = t('configurar.passo', { atual: PASSOS.indexOf(passo) + 1, total: PASSOS.length });
     document.title = t(TITULOS[passo]) + ' | Markton';
+    if (passo === 'seguranca') $('#mfaPassField').hidden = Boolean(pass);
     if (passo === 'backup') prepararBackup();
     const foco = document.querySelector(`.setup-pane[data-passo="${passo}"] input, .setup-pane[data-passo="${passo}"] button, .setup-pane[data-passo="${passo}"] a`);
     if (foco) foco.focus();
@@ -152,10 +154,14 @@
   /* ---------- 3. O segundo fator (opcional): a API das Definições → Segurança ---------- */
 
   const mfaError = (m) => erro($('#mfaError'), m);
+  // A password que as Definições pedem: a do passo da conta ou, depois de recarregar a página, a escrita aqui
+  const senha = () => pass || $('#mfaPass').value;
+  $('#mfaPass').addEventListener('input', () => mfaError(''));
   const webauthnOk = () => Boolean(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
   if (!webauthnOk()) $('#usePasskey').hidden = true;
 
   function mfaFeito(msg, codes) {
+    $('#mfaPassField').hidden = true;
     $('#mfaChoices').hidden = true;
     $('#totpBox').hidden = true;
     $('#mfaSkip').hidden = true;
@@ -173,12 +179,13 @@
   $('#useTotp').addEventListener('click', async () => {
     mfaError('');
     try {
-      const data = await api('POST', '/api/seguranca/totp/iniciar', { pass });
+      const data = await api('POST', '/api/seguranca/totp/iniciar', { pass: senha() });
       const qr = qrcode(0, 'M');
       qr.addData(data.uri);
       qr.make();
       $('#totpQr').innerHTML = qr.createSvgTag({ cellSize: 5, margin: 3, scalable: true }); // SVG gerado localmente a partir do URI
       $('#totpSecret').textContent = data.secret.replace(/(.{4})/g, '$1 ').trim();
+      $('#mfaPassField').hidden = true;
       $('#mfaChoices').hidden = true;
       $('#totpBox').hidden = false;
       $('#totpCode').focus();
@@ -202,7 +209,7 @@
   $('#usePasskey').addEventListener('click', async () => {
     mfaError('');
     try {
-      const o = await api('POST', '/api/seguranca/passkeys/opcoes', { pass });
+      const o = await api('POST', '/api/seguranca/passkeys/opcoes', { pass: senha() });
       const cred = await navigator.credentials.create({
         publicKey: {
           challenge: toBuf(o.challenge), rp: o.rp,
@@ -235,7 +242,7 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
-  const depoisDaSeguranca = () => { pass = ''; ir('backup'); };
+  const depoisDaSeguranca = () => { pass = ''; $('#mfaPass').value = ''; ir('backup'); };
   $('#mfaNext').addEventListener('click', depoisDaSeguranca);
   $('#mfaSkip').addEventListener('click', depoisDaSeguranca);
 
@@ -274,10 +281,16 @@
     } catch (e) { erro($('#backupError'), e.message); }
     busy(btn, false);
   });
+  // O último passo, feito ou saltado: o servidor marca o assistente como concluído (a partir daí, /configurar leva à
+  // app e a API dele deixa de existir). Sem ligação, o passo final aparece na mesma.
+  async function concluir() {
+    try { await pedir('POST', '/api/configurar/concluir', {}); } catch { /* ignorar */ }
+    ir('fim');
+  }
   $('#backupForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     backupBox();
-    if (!backupEditavel) return ir('fim');
+    if (!backupEditavel) return concluir();
     const body = backupPedido();
     if (!body.url) { $('#backupUrl').focus(); return erro($('#backupError'), t('app.restauroGit.semUrl')); }
     const btn = $('#backupSave');
@@ -285,11 +298,12 @@
     try {
       await api('POST', '/api/backup/config', body);
       $('#backupToken').value = '';
-      ir('fim');
+      busy(btn, false);
+      return concluir();
     } catch (err) { erro($('#backupError'), err.message); }
     busy(btn, false);
   });
-  $('#backupSkip').addEventListener('click', () => ir('fim'));
+  $('#backupSkip').addEventListener('click', concluir);
 
   /* ---------- Arranque: em que passo estamos ---------- */
 
@@ -303,6 +317,12 @@
         dados = data.dados;
         // (este browser já trocou o código por um bilhete: falta a conta)
         if (data.passo === 'conta') passo = 'conta';
+        // (a conta já existe, criada nesta sessão, e a página foi recarregada: continua no segundo fator)
+        if (data.passo === 'seguranca') {
+          passo = 'seguranca';
+          if (data.boasVindas) $('#finish').href = '/#' + encodeURIComponent(data.boasVindas);
+          else $('#finish').querySelector('.label').textContent = t('configurar.fimAbrirApp');
+        }
       }
     } catch { /* fica o passo do código */ }
     // Sem volume persistente: o aviso, e o ecrã que só deixa seguir com a escolha explícita (public/js/configurar-dados.js)

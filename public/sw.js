@@ -23,7 +23,9 @@ async function precache(name, urls) {
   const cache = await caches.open(name);
   await Promise.all(urls.map(async (u) => {
     try {
-      const res = await fetch(u, { credentials: 'same-origin', cache: 'no-cache', redirect: 'follow' });
+      // (pedido com a versão no endereço, como as páginas os pedem: um proxy ou CDN à frente pode ter guardado o da
+      // versão anterior no endereço sem ela. Guarda-se sem ela: a cache procura sem olhar para o ?v=)
+      const res = await fetch(u + '?v=' + VERSION, { credentials: 'same-origin', cache: 'no-cache', redirect: 'follow' });
       if (cacheable(res)) await cache.put(u, res);
     } catch { /* fica para a próxima */ }
   }));

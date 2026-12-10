@@ -128,28 +128,34 @@ test('seletor: sempre à vista, no espaço principal «Pessoal»; o menu lista o
 
 // O menu de espaços aberto logo a seguir a carregar a página, antes de a lista chegar, ficava só com «Gerir espaços…»
 // (os espaços vêm com a lista, e o menu não voltava a ser desenhado). Aqui a lista fica retida até o menu estar aberto.
-test('seletor aberto antes de a lista chegar: os espaços aparecem quando ela chega', async ({ page, server }) => {
-  await loginOk(page, server);
-  let release;
-  const held = new Promise((r) => { release = r; });
-  let asked;
-  const listAsked = new Promise((r) => { asked = r; });
-  await page.route((u) => u.pathname === '/api/docs', async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback();
-    asked();
-    await held;
-    await route.fallback();
+// Sem service worker: a lista fica retida com page.route, que não vê os pedidos que passam por ele (o Playwright
+// avisa disto). Se o service worker acabar de instalar antes do page.reload, toma conta da página e a lista vai
+// direta ao servidor: o teste ficava à espera de um pedido que a rota nunca via.
+test.describe('lista retida com o seletor aberto', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('seletor aberto antes de a lista chegar: os espaços aparecem quando ela chega', async ({ page, server }) => {
+    await loginOk(page, server);
+    let release;
+    const held = new Promise((r) => { release = r; });
+    let asked;
+    const listAsked = new Promise((r) => { asked = r; });
+    await page.route((u) => u.pathname === '/api/docs', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      asked();
+      await held;
+      await route.fallback();
+    });
+    await page.reload();
+    await listAsked;
+    await spaceBtn(page).click();
+    await expect(menuItem(page, 'Gerir espaços…')).toBeVisible();
+    await expect(page.locator('.popover [role="menuitemradio"]')).toHaveCount(0); // (ainda sem a lista)
+    release();
+    await expect(page.locator('.popover [role="menuitemradio"]')).toHaveText(['Pessoal', 'Trabalho', 'Clientes']);
+    await expect(page.locator('.popover [role="menuitemradio"][aria-checked="true"]')).toHaveText('Pessoal');
+    await menuItem(page, 'Trabalho').click();
+    await expect(spaceName(page)).toHaveText('Trabalho');
   });
-  await page.reload();
-  await listAsked;
-  await spaceBtn(page).click();
-  await expect(menuItem(page, 'Gerir espaços…')).toBeVisible();
-  await expect(page.locator('.popover [role="menuitemradio"]')).toHaveCount(0); // (ainda sem a lista)
-  release();
-  await expect(page.locator('.popover [role="menuitemradio"]')).toHaveText(['Pessoal', 'Trabalho', 'Clientes']);
-  await expect(page.locator('.popover [role="menuitemradio"][aria-checked="true"]')).toHaveText('Pessoal');
-  await menuItem(page, 'Trabalho').click();
-  await expect(spaceName(page)).toHaveText('Trabalho');
 });
 
 test('isolamento: a lista, a pesquisa, o abrir rápido, as etiquetas, as tarefas, as vistas e substituir ficam no espaço', async ({ page, server }) => {

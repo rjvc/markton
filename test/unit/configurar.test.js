@@ -2,7 +2,10 @@
 // O código de configuração do primeiro arranque (lib/configurar.js), com o relógio simulado
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createSetup, gerarCodigo, normalizar, ALFABETO, TAMANHO } = require('../../lib/configurar');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createSetup, createWizardState, gerarCodigo, normalizar, ALFABETO, TAMANHO } = require('../../lib/configurar');
 
 // Um assistente com o relógio na mão do teste e os códigos que foram para os registos
 function setupDeTeste(opts = {}) {
@@ -118,4 +121,44 @@ test('a comparação do código é em tempo constante (hashes com timingSafeEqua
   const src = require('node:fs').readFileSync(require.resolve('../../lib/configurar'), 'utf8');
   assert.match(src, /timingSafeEqual\(sha256\(a\), sha256\(b\)\)/);
   assert.match(src, /randomBytes/);
+});
+
+// O estado do assistente depois de a conta existir (.markton-assistente.json)
+test('o estado do assistente: aberto só para a sessão que criou a conta, concluído para sempre, e sem ficheiro (ou estragado) não há assistente', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'markton-assistente-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, '.markton-assistente.json');
+  const w = createWizardState(file, { now: () => 1234 });
+  await w.load();
+  assert.equal(w.estado(), null);
+  assert.equal(w.aberto('sessao-a'), false);
+
+  await w.abrir('sessao-a');
+  assert.equal(w.aberto('sessao-a'), true);
+  assert.equal(w.aberto('sessao-b'), false);
+  assert.equal(w.aberto(undefined), false);
+  assert.equal(w.aberto(''), false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { estado: 'aberto', sessao: 'sessao-a', desde: 1234 });
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  // (lido de novo, como depois de reiniciar)
+  const w2 = createWizardState(file);
+  await w2.load();
+  assert.equal(w2.aberto('sessao-a'), true);
+
+  await w2.concluir();
+  assert.equal(w2.aberto('sessao-a'), false);
+  assert.equal(w2.estado(), 'concluido');
+  const w3 = createWizardState(file);
+  await w3.load();
+  assert.equal(w3.estado(), 'concluido');
+  assert.equal(w3.aberto('sessao-a'), false);
+  assert.deepEqual(fs.readdirSync(dir), ['.markton-assistente.json'], 'sem temporários');
+
+  for (const estragado of ['{ não é json', '{"estado":"aberto"}', '{"estado":"aberto","sessao":""}', '{"estado":"outro","sessao":"sessao-a"}', 'null']) {
+    fs.writeFileSync(file, estragado);
+    const w4 = createWizardState(file);
+    await w4.load();
+    assert.equal(w4.estado(), null, estragado);
+    assert.equal(w4.aberto('sessao-a'), false, estragado);
+  }
 });

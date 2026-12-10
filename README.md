@@ -231,14 +231,17 @@ Coolify detects `docker-compose.yaml` at the root of the repository and picks th
 
 ### The setup wizard
 
-1. Choose the language (English or Portuguese).
-2. Enter the **setup code** from the server log. It's in three groups of four characters, and it's what stops anyone who reaches a freshly published server before you from taking it over. It works once and for 1 hour; when it expires, or after too many wrong attempts, a new one is printed (restarting the server prints a new one too).
-3. Choose the user name and the password (12 or more characters).
-4. Optionally, turn on two-step verification (an authenticator app or a passkey), or skip it.
-5. Optionally, set up the git backup, or skip it.
-6. You're signed in: open the welcome note, created in the language you chose.
+The wizard is in the browser's language (Portuguese for any Portuguese, English otherwise). Until the account exists, the language can be changed at the bottom of the page, and the account is created in the language chosen there.
 
-Once the account exists, the wizard is gone for good (its pages answer `404`, also after a restart). The account is kept in the data folder (`.markton-password.json`, with a scrypt hash of the password), so updating or re-creating the container keeps it. To define the account with variables instead, with no wizard, see [Configuration](#configuration).
+If `/data` is not on a persistent volume, the wizard first explains how to fix that, and only goes on with an explicit choice (see [Keep the data on a volume](#keep-the-data-on-a-volume)). Then:
+
+1. Enter the **setup code** from the server log: `docker logs markton` with Docker, `docker compose logs markton` with Docker Compose, the service's *Logs* tab in Coolify. It's in three groups of four characters, and it's what stops anyone who reaches a freshly published server before you from taking it over. It works once and for 1 hour; when it expires, or after too many wrong attempts, a new one is printed (restarting the server prints a new one too).
+2. Choose the user name and the password (12 or more characters).
+3. Optionally, turn on two-step verification (an authenticator app or a passkey), or skip it.
+4. Optionally, set up the git backup, or skip it.
+5. You're signed in: open the welcome note, created in the wizard's language.
+
+Once the account exists, only the browser session that created it can finish steps 3 and 4 (also after reloading the page or restarting the server). Finishing or skipping step 4 completes the wizard for good: from then on `/configurar` takes you to the app and its API answers `404`, with or without a session, also after a restart (the state is kept in `.markton-assistente.json` in the data folder). An account set with `AUTH_USER` and `AUTH_PASS`, or created by the wizard of an earlier version, counts as completed. The account is kept in the data folder (`.markton-password.json`, with a scrypt hash of the password), so updating or re-creating the container keeps it. To define the account with variables instead, with no wizard, see [Configuration](#configuration).
 
 ### More on installing
 
