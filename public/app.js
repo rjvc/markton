@@ -4650,6 +4650,9 @@
   const isMd = (f) => /\.(md|markdown|txt)$/i.test(f.name) || f.type === 'text/markdown' || f.type === 'text/plain';
 
   function handleFiles(files, { fromEditor = false } = {}) {
+    // Um .zip é um backup (ou um .zip de notas): vai para «Repor backup»
+    const zip = fromEditor ? null : files.find(isZip);
+    if (zip) { restoreZip(zip); return true; }
     const imgs = files.filter((f) => IMAGE_RE.test(f.type));
     const mds = files.filter((f) => !IMAGE_RE.test(f.type) && isMd(f));
     if (!imgs.length && !mds.length) return false;
@@ -5467,7 +5470,8 @@
   async function dataContent() {
     return [
       settingsSection(t('app.definicoes.copiaDeTudo'),
-        secRow('backup-zip', {}, el('button', { class: 'btn', onclick: downloadBackup }, icon('i-download'), t('app.definicoes.descarregarZip')))),
+        secRow('backup-zip', {}, el('button', { class: 'btn', onclick: downloadBackup }, icon('i-download'), t('app.definicoes.descarregarZip'))),
+        secRow('restaurar', {}, el('button', { class: 'btn', id: 'restoreBtn', onclick: () => $('#restoreInput').click() }, icon('i-upload'), t('app.definicoes.reporZip')))),
       await backupGitSection(),
       settingsSection(t('app.definicoes.importar'),
         secRow('importar', {},
@@ -5960,6 +5964,95 @@ ${clone.innerHTML}
     a.click();
     a.remove();
     toast(t('app.exportar.aPreparar'));
+  }
+
+  /* ---------- Repor um backup .zip ---------- */
+
+  // Em dois passos (lib/restauro.js): o .zip vai para o servidor, que o valida e devolve o resumo; só depois de o ver
+  // se escolhe «Juntar» ou «Substituir tudo» (este com a palavra escrita). As credenciais ficam como estão: a sessão
+  // continua aberta, e no fim a app recarrega com os dados repostos.
+  const isZip = (f) => /\.zip$/i.test(f.name) || /^application\/(x-)?zip(-compressed)?$/.test(f.type);
+  async function restoreZip(file) {
+    if (file.size > 2048 * 1024 * 1024) { toast(t('app.restauro.grande', { max: 2048 }), 'error'); return; }
+    setStatus(t('app.restauro.aLer'), 'dirty');
+    let sum;
+    try {
+      const res = await fetch('/api/restauro', { method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file, credentials: 'same-origin' });
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) { goLogin(); return; }
+      if (!res.ok) throw new Error((data && data.error) || t('app.importar.erroHttp', { status: String(res.status) }));
+      sum = data;
+    } catch (e) {
+      setStatus('');
+      toast(navigator.onLine ? e.message : t('app.importar.semLigacao'), 'error');
+      return;
+    }
+    setStatus('');
+    showRestoreSummary(sum);
+  }
+
+  function showRestoreSummary(sum) {
+    const line = (text) => el('li', { text });
+    const items = [
+      line(t('app.restauro.notas', { n: sum.notas })),
+      sum.pastas ? line(t('app.restauro.pastas', { n: sum.pastas })) : null,
+      sum.espacos.length ? line(t('app.restauro.espacos', { n: sum.espacos.length, nomes: sum.espacos.join(', ') })) : null,
+      sum.imagens ? line(t('app.restauro.imagens', { n: sum.imagens })) : null,
+      sum.pdfs ? line(t('app.restauro.pdfs', { n: sum.pdfs })) : null,
+      sum.versoes ? line(t('app.restauro.versoes', { n: sum.versoes })) : null,
+      sum.lixo ? line(t('app.restauro.lixo', { n: sum.lixo })) : null,
+      sum.favoritos ? line(t('app.restauro.favoritos', { n: sum.favoritos })) : null,
+      sum.partilhas ? line(t('app.restauro.partilhas', { n: sum.partilhas })) : null,
+      sum.cifradas ? line(t('app.restauro.cifradas', { n: sum.cifradas })) : null,
+      sum.ignorados ? line(t('app.restauro.ignorados', { n: sum.ignorados })) : null
+    ];
+    let done = false;
+    const cancel = () => { if (!done) api('DELETE', '/api/restauro/' + sum.id).catch(() => {}); done = true; };
+    const run = async (modo, btn) => {
+      if (modo === 'substituir') {
+        const word = t('app.restauro.palavra');
+        const typed = await ask({ title: t('app.restauro.substituirTitulo'), text: t('app.restauro.substituirTexto', { palavra: word }), value: '', ok: t('app.restauro.substituir'), danger: true, placeholder: word });
+        if (typed === null) return;
+        if (typed.toLowerCase() !== word.toLowerCase()) { toast(t('app.restauro.palavraDiferente', { palavra: word }), 'error'); return; }
+      }
+      for (const b of panelBtns.querySelectorAll('button')) b.disabled = true;
+      btn.textContent = t('app.restauro.aRepor');
+      try {
+        await flushSave().catch(() => {});
+        const r = await api('POST', '/api/restauro/' + sum.id, { modo, ...(modo === 'substituir' ? { confirmado: true } : {}) });
+        done = true;
+        showRestoreResult(r);
+      } catch (e) {
+        done = true;
+        toast(e.message, 'error');
+        closePanel();
+      }
+    };
+    const merge = el('button', { class: 'btn' + (sum.antigo ? ' primary' : ''), id: 'restoreMerge', type: 'button', onclick: (e) => run('juntar', e.currentTarget) }, t('app.restauro.juntar'));
+    const replace = sum.antigo ? null : el('button', { class: 'btn danger-outline', id: 'restoreReplace', type: 'button', onclick: (e) => run('substituir', e.currentTarget) }, t('app.restauro.substituir'));
+    const panelBtns = el('div', { class: 'share-btns' },
+      el('button', { class: 'btn', type: 'button', onclick: () => { cancel(); closePanel(); } }, t('comum.cancelar')), merge, replace);
+    openPanel(t('app.restauro.titulo'), el('div', { class: 'share', id: 'restoreSummary' },
+      el('p', { class: 'share-intro', text: sum.antigo ? t('app.restauro.antigo') : t('app.restauro.de', { data: dateTimeFmt.format(new Date(sum.criado)), versao: sum.app || '?' }) }),
+      el('ul', { class: 'restore-list' }, ...items.filter(Boolean)),
+      el('p', { class: 'share-intro', text: t('app.restauro.modos') + (sum.antigo ? '' : ' ' + t('app.restauro.modoSubstituir')) }),
+      panelBtns), 'narrow');
+    const onClose = () => { els.panel.removeEventListener('close', onClose); cancel(); };
+    els.panel.addEventListener('close', onClose);
+  }
+
+  function showRestoreResult(r) {
+    const parts = [t('app.restauro.feitoNotas', { n: r.notas })];
+    if (r.renomeadas) parts.push(t('app.restauro.feitoRenomeadas', { n: r.renomeadas }));
+    if (r.iguais) parts.push(t('app.restauro.feitoIguais', { n: r.iguais }));
+    if (r.imagens) parts.push(t('app.restauro.feitoImagens', { n: r.imagens }));
+    if (r.ignorados) parts.push(t('app.restauro.feitoIgnorados', { n: r.ignorados }));
+    const reload = () => location.reload();
+    openPanel(t('app.restauro.feito'), el('div', { class: 'share', id: 'restoreResult' },
+      el('p', { class: 'share-intro', text: parts.join(', ') + '.' }),
+      r.copia ? el('p', { class: 'share-intro', text: t('app.restauro.copia', { pasta: r.copia }) }) : null,
+      el('div', { class: 'share-btns' }, el('button', { class: 'btn primary', type: 'button', onclick: reload }, t('comum.ok')))), 'narrow');
+    els.panel.addEventListener('close', reload, { once: true });
   }
 
   /* ---------- Formatação ---------- */
@@ -8119,7 +8212,17 @@ ${clone.innerHTML}
     input.value = '';
     if (list.length) importTree(list, state.space); // a pasta escolhida entra na raiz (ou na do espaço ativo), com o seu nome
   });
-  els.importInput.addEventListener('change', () => { importFiles([...els.importInput.files]); els.importInput.value = ''; });
+  els.importInput.addEventListener('change', () => {
+    const files = [...els.importInput.files];
+    els.importInput.value = '';
+    const zip = files.find(isZip);
+    if (zip) restoreZip(zip); else importFiles(files);
+  });
+  $('#restoreInput').addEventListener('change', () => {
+    const f = $('#restoreInput').files[0];
+    $('#restoreInput').value = '';
+    if (f) restoreZip(f);
+  });
   els.imageInput.addEventListener('change', () => { uploadMedia([...els.imageInput.files], mediaTarget || editor); mediaTarget = null; els.imageInput.value = ''; });
   els.title.addEventListener('focus', () => { if (!els.title.readOnly) els.title.select(); });
   els.title.addEventListener('input', sizeTitle);

@@ -113,7 +113,8 @@ test('tokens de API: criar e revogar pedem a password; o token aparece uma vez e
     const zip = await c.get('/api/backup', { raw: true });
     const files = readZip(Buffer.from(await zip.arrayBuffer()));
     assert.ok(files['Bem-vindo.md']);
-    assert.deepEqual(Object.keys(files).filter((n) => /tokens|\.markton-/.test(n)), []);
+    // (o .zip leva a configuração, os favoritos, as partilhas e o manifesto; nunca as credenciais)
+    assert.deepEqual(Object.keys(files).filter((n) => /tokens|\.markton-(?!config\.json$|meta\.json$|partilhas\.json$|backup\.json$)/.test(n)), []);
     for (const f of Object.values(files)) assert.ok(!f.plain.includes(made.token.slice(6)));
   });
 
