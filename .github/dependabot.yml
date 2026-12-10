@@ -20,6 +20,11 @@ updates:
         patterns: ["@codemirror/*", "@lezer/*", "qrcode-generator", "esbuild"]
       testes:
         patterns: ["@playwright/test"]
+    ignore:
+      # 6.44.x mismeasures line heights next to block widgets in Formatado mode (clicks land on the wrong line);
+      # test/e2e/texto-formatado.spec.js:53 catches it. Only 6.44.x is skipped, so 6.45 is still proposed.
+      - dependency-name: "@codemirror/view"
+        versions: ["6.44.x"]
 
   - package-ecosystem: github-actions
     directory: /
