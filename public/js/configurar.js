@@ -1,21 +1,47 @@
-/* Markton: o assistente do primeiro arranque (sem conta). Os passos: a língua, o código de configuração (o que o
- * servidor escreveu nos registos), o utilizador e a password, o segundo fator (opcional), o backup (opcional) e a
- * nota de boas-vindas. Os passos depois da conta usam a API das Definições (/api/seguranca), já com a sessão. */
+/* Markton: o assistente do primeiro arranque (sem conta). Os passos: o código de configuração (o que o servidor
+ * escreveu nos registos), o utilizador e a password, o segundo fator (opcional), o backup (opcional) e a nota de
+ * boas-vindas. A língua é a do browser (pt-* dá português, o resto inglês) e muda-se no rodapé. Os passos depois da
+ * conta usam a API das Definições (/api/seguranca), já com a sessão. */
 (() => {
   'use strict';
+
+  // Um browser que já usou o Markton neste endereço (antes de a pasta de dados ficar vazia) tem o service worker dessa
+  // versão a servir os ficheiros dela: os textos (public/i18n/*.js) sem as chaves do assistente, que apareciam como
+  // «configurar.passo». Neste servidor ainda não há conta, logo nada do que esse service worker guardou serve:
+  // sai, com a cache da app e das bibliotecas, e a página volta a carregar, já da rede. Este ficheiro não está em
+  // nenhuma cache antiga (/js/configurar.js é um endereço novo), por isso corre sempre a versão atual.
+  const RECARREGOU = 'markton:configurar-sw';
+  const sw = navigator.serviceWorker;
+  if (sw && sw.controller) {
+    let primeira = false; // (uma vez por separador: se o service worker não sair, segue-se assim mesmo)
+    try { primeira = !sessionStorage.getItem(RECARREGOU); sessionStorage.setItem(RECARREGOU, '1'); } catch { /* sem sessionStorage: não recarrega */ }
+    if (primeira) {
+      (async () => {
+        try { for (const r of await sw.getRegistrations()) await r.unregister(); } catch { /* ignorar */ }
+        try { for (const k of await caches.keys()) if (/^(markton|folha)-(app|vendor)-/.test(k)) await caches.delete(k); } catch { /* ignorar */ }
+        location.reload();
+      })();
+      return;
+    }
+  } else {
+    try { sessionStorage.removeItem(RECARREGOU); } catch { /* ignorar */ }
+  }
+
   const I18N = MarktonI18n;
   const { t } = I18N;
   I18N.aplicar();
   const $ = (s) => document.querySelector(s);
 
-  const PASSOS = ['lingua', 'codigo', 'conta', 'seguranca', 'backup', 'fim'];
-  const TITULOS = { lingua: 'configurar.linguaTitulo', codigo: 'configurar.codigoTitulo', conta: 'configurar.contaTitulo', seguranca: 'configurar.segurancaTitulo', backup: 'configurar.backupTitulo', fim: 'configurar.fimTitulo' };
-  const GUARDADO = 'markton:configurar'; // o passo depois de mudar de língua (a página recarrega)
+  const PASSOS = ['codigo', 'conta', 'seguranca', 'backup', 'fim'];
+  const TITULOS = { codigo: 'configurar.codigoTitulo', conta: 'configurar.contaTitulo', seguranca: 'configurar.segurancaTitulo', backup: 'configurar.backupTitulo', fim: 'configurar.fimTitulo' };
+  // A língua muda-se até a conta existir (mudar recarrega a página; depois disso, o assistente já não existe)
+  const MUDA_LINGUA = new Set(['codigo', 'conta']);
   let pass = ''; // a password da conta acabada de criar: as Definições pedem-na para ligar o segundo fator
   let passMin = 12;
 
   function ir(passo) {
     for (const el of document.querySelectorAll('.setup-pane')) el.hidden = el.dataset.passo !== passo;
+    $('#setupLang').hidden = !MUDA_LINGUA.has(passo);
     $('#setupTitle').textContent = t(TITULOS[passo]);
     $('#setupStep').textContent = t('configurar.passo', { atual: PASSOS.indexOf(passo) + 1, total: PASSOS.length });
     document.title = t(TITULOS[passo]) + ' | Markton';
@@ -48,25 +74,27 @@
     return data;
   }
 
-  /* ---------- 1. A língua ---------- */
+  /* ---------- A língua (no rodapé) ---------- */
 
+  // A escolhida fica guardada (como nas Definições) e vai no cookie para o servidor: a conta nasce nessa língua (a nota
+  // de boas-vindas e a app). Voltar à língua do browser volta a «Automática».
   for (const l of I18N.LINGUAS) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'btn login-submit' + (l === I18N.lingua ? ' primary' : '');
+    b.className = 'link-btn';
     b.lang = l;
     b.dataset.lingua = l;
     b.textContent = I18N.NOMES[l];
+    b.setAttribute('aria-pressed', String(l === I18N.lingua));
     b.addEventListener('click', () => {
-      try { sessionStorage.setItem(GUARDADO, 'codigo'); } catch { /* ignorar */ }
-      if (l === I18N.lingua && I18N.preferencia() === l) return ir('codigo');
-      I18N.guardar(l);
+      if (l === I18N.lingua) return;
+      I18N.guardar(l === I18N.doBrowser() ? 'auto' : l);
       location.reload();
     });
-    $('#langChoices').append(b);
+    $('#setupLang').append(b);
   }
 
-  /* ---------- 2. O código dos registos ---------- */
+  /* ---------- 1. O código dos registos ---------- */
 
   const codeInput = $('#setupCode');
   codeInput.addEventListener('input', () => erro($('#codeError'), ''));
@@ -87,7 +115,7 @@
     }
   });
 
-  /* ---------- 3. O utilizador e a password ---------- */
+  /* ---------- 2. O utilizador e a password ---------- */
 
   $('#accountForm').addEventListener('input', () => erro($('#accountError'), ''));
   $('#accountForm').addEventListener('submit', async (e) => {
@@ -110,7 +138,7 @@
         return erro(box, data.error || t('login.erroEstado', { estado: String(res.status) }));
       }
       pass = p1;
-      try { localStorage.setItem('markton:utilizador', user); sessionStorage.removeItem(GUARDADO); } catch { /* ignorar */ }
+      try { localStorage.setItem('markton:utilizador', user); } catch { /* ignorar */ }
       if (data.boasVindas) $('#finish').href = '/#' + encodeURIComponent(data.boasVindas);
       else $('#finish').querySelector('.label').textContent = t('configurar.fimAbrirApp');
       ir('seguranca');
@@ -120,7 +148,7 @@
     }
   });
 
-  /* ---------- 4. O segundo fator (opcional): a API das Definições → Segurança ---------- */
+  /* ---------- 3. O segundo fator (opcional): a API das Definições → Segurança ---------- */
 
   const mfaError = (m) => erro($('#mfaError'), m);
   const webauthnOk = () => Boolean(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
@@ -210,15 +238,14 @@
   $('#mfaNext').addEventListener('click', depoisDaSeguranca);
   $('#mfaSkip').addEventListener('click', depoisDaSeguranca);
 
-  /* ---------- 5. O backup (opcional): configura-se nas Definições → Dados e backup ---------- */
+  /* ---------- 4. O backup (opcional): configura-se nas Definições → Dados e backup ---------- */
 
   $('#backupSkip').addEventListener('click', () => ir('fim'));
 
   /* ---------- Arranque: em que passo estamos ---------- */
 
   (async () => {
-    let passo = 'lingua';
-    try { if (sessionStorage.getItem(GUARDADO) === 'codigo') passo = 'codigo'; } catch { /* ignorar */ }
+    let passo = 'codigo';
     try {
       const { res, data } = await pedir('GET', '/api/configurar/estado');
       if (res.ok) {
@@ -226,7 +253,7 @@
         // (este browser já trocou o código por um bilhete: falta a conta)
         if (data.passo === 'conta') passo = 'conta';
       }
-    } catch { /* fica o passo da língua */ }
+    } catch { /* fica o passo do código */ }
     ir(passo);
   })();
 })();

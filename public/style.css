@@ -910,6 +910,11 @@ body.live[data-view="read"] .editor-pane { display: flex; }
 .setup-row { display: flex; gap: 9px; flex-wrap: wrap; }
 .setup-ok { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; color: var(--nib); }
 .setup-ok svg { width: 17px; height: 17px; }
+/* A língua, discreta, por baixo do rodapé (também nos ecrãs baixos, onde o rodapé se esconde) */
+.setup-lang { display: flex; justify-content: center; gap: 4px; margin-top: 9px; }
+.setup-lang[hidden] { display: none; }
+.setup-lang .link-btn { color: var(--graphite); }
+.setup-lang .link-btn[aria-pressed="true"] { color: var(--nib); font-weight: 600; }
 #setupCode { font: 600 18px/1 var(--mono); letter-spacing: .12em; text-align: center; text-transform: uppercase; }
 #totpCode { font: 600 20px/1 var(--mono); letter-spacing: .18em; text-align: center; }
 
