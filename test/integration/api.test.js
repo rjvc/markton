@@ -271,7 +271,13 @@ test('API de documentos, pastas, partilhas, lixo, imagens e backup', async (t) =
     assert.match(r.lastCommit, /^[0-9a-f]{7}$/);
     const tree = execFileSync('git', ['--git-dir', remote, 'ls-tree', '-r', '--name-only', 'main'], { encoding: 'utf8' });
     assert.match(tree, /Trabalho\/Plano\.md/);
-    assert.doesNotMatch(tree, /markton-secret|folha-secret|sessoes|seguranca|partilhas|\.lixo|\.historico/);
+    assert.match(tree, /^\.markton-backup\.json$/m);
+    assert.match(tree, /^\.historico\//m);
+    assert.doesNotMatch(tree, /markton-secret|folha-secret|sessoes|seguranca|password|tokens|dispositivos/);
+    const m = JSON.parse(execFileSync('git', ['--git-dir', remote, 'show', 'main:.markton-backup.json'], { encoding: 'utf8' }));
+    assert.equal(m.formato, 'markton-backup');
+    assert.ok(m.notas > 0 && Array.isArray(m.espacos));
+    assert.equal(typeof m.datas['Trabalho/Plano.md'], 'number');
   });
 });
 

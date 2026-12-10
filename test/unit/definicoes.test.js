@@ -76,8 +76,8 @@ test('pesquisa: sem distinguir acentos nem maiúsculas', () => {
 });
 
 test('pesquisa: início de palavra; a meio de uma palavra só no nome', () => {
-  // "git" não apanha "dígitos" numa descrição: só o backup para o GitHub
-  assert.deepEqual(ids('git'), ['backup-git']);
+  // "git" não apanha "dígitos" numa descrição: só o backup para o GitHub e repor do repositório
+  assert.deepEqual(ids('git'), ['backup-git', 'restaurar-git']);
   // a meio do nome ainda encontra (pass·word)
   assert.ok(ids('word').includes('password'));
   assert.deepEqual(ids('xyzzy'), []);
@@ -114,5 +114,5 @@ test('registo em inglês: os mesmos ids, textos em inglês e a pesquisa nas duas
   assert.equal(idsEn('idioma')[0], 'lingua');
   assert.equal(ids('language')[0], 'lingua');
   assert.equal(ids('trash')[0], 'lixo');
-  assert.deepEqual(idsEn('git'), ['backup-git']);
+  assert.deepEqual(idsEn('git'), ['backup-git', 'restaurar-git']);
 });

@@ -5471,7 +5471,8 @@
     return [
       settingsSection(t('app.definicoes.copiaDeTudo'),
         secRow('backup-zip', {}, el('button', { class: 'btn', onclick: downloadBackup }, icon('i-download'), t('app.definicoes.descarregarZip'))),
-        secRow('restaurar', {}, el('button', { class: 'btn', id: 'restoreBtn', onclick: () => $('#restoreInput').click() }, icon('i-upload'), t('app.definicoes.reporZip')))),
+        secRow('restaurar', {}, el('button', { class: 'btn', id: 'restoreBtn', onclick: () => $('#restoreInput').click() }, icon('i-upload'), t('app.definicoes.reporZip'))),
+        secRow('restaurar-git', {}, el('button', { class: 'btn', id: 'restoreGitBtn', onclick: openRestoreGit }, icon('i-cloud'), t('app.definicoes.reporGit')))),
       await backupGitSection(),
       settingsSection(t('app.definicoes.importar'),
         secRow('importar', {},
@@ -5991,6 +5992,43 @@ ${clone.innerHTML}
     showRestoreSummary(sum);
   }
 
+  // Repor a partir de um repositório git de backup: o configurado no servidor, ou outro (o de outra instância) com um
+  // token escrito agora, que só serve para esta reposição (o servidor não o guarda). O resto é igual ao do .zip.
+  async function openRestoreGit() {
+    let b = null;
+    try { b = await api('GET', '/api/backup/git'); } catch { b = null; }
+    const configured = Boolean(b && b.enabled);
+    const url = el('input', { id: 'restoreGitUrl', class: 'sp-input', type: 'url', autocomplete: 'off', spellcheck: 'false', maxlength: '2000', placeholder: 'https://github.com/…/….git' });
+    const token = el('input', { id: 'restoreGitToken', class: 'sp-input', type: 'password', autocomplete: 'off', maxlength: '1000' });
+    const field = (label, input, hint) => el('label', { class: 'sp-field' }, el('span', { class: 'sp-label', text: label }), input, hint ? el('span', { class: 'sp-note', text: hint }) : null);
+    const read = el('button', { class: 'btn primary', id: 'restoreGitRead', type: 'submit' }, t('app.restauroGit.ler'));
+    const form = el('form', { class: 'share', id: 'restoreGitForm', onsubmit: async (e) => {
+      e.preventDefault();
+      const body = url.value.trim() ? { url: url.value.trim(), token: token.value } : {};
+      if (!body.url && !configured) { toast(t('app.restauroGit.semUrl'), 'error'); url.focus(); return; }
+      read.disabled = true;
+      read.textContent = t('app.restauroGit.aLer');
+      let sum;
+      try {
+        sum = await api('POST', '/api/restauro/git', body);
+      } catch (err) {
+        read.disabled = false;
+        read.textContent = t('app.restauroGit.ler');
+        toast(err.message, 'error');
+        return;
+      } finally {
+        token.value = '';
+      }
+      showRestoreSummary(sum);
+    } },
+    el('p', { class: 'share-intro', text: configured ? t('app.restauroGit.configurado', { repo: b.repo }) : t('app.restauroGit.semConfigurado') }),
+    field(t('app.restauroGit.url'), url),
+    field(t('app.restauroGit.token'), token, t('app.restauroGit.tokenNota')),
+    el('div', { class: 'share-btns' }, el('button', { class: 'btn', type: 'button', onclick: closePanel }, t('comum.cancelar')), read));
+    openPanel(t('app.restauroGit.titulo'), form, 'narrow');
+    (configured ? read : url).focus();
+  }
+
   function showRestoreSummary(sum) {
     const line = (text) => el('li', { text });
     const items = [
@@ -6033,7 +6071,8 @@ ${clone.innerHTML}
     const panelBtns = el('div', { class: 'share-btns' },
       el('button', { class: 'btn', type: 'button', onclick: () => { cancel(); closePanel(); } }, t('comum.cancelar')), merge, replace);
     openPanel(t('app.restauro.titulo'), el('div', { class: 'share', id: 'restoreSummary' },
-      el('p', { class: 'share-intro', text: sum.antigo ? t('app.restauro.antigo') : t('app.restauro.de', { data: dateTimeFmt.format(new Date(sum.criado)), versao: sum.app || '?' }) }),
+      sum.commit ? el('p', { class: 'share-intro', id: 'restoreCommit', text: t('app.restauro.commit', { sha: sum.commit.sha, data: dateTimeFmt.format(new Date(sum.commit.data)) }) }) : null,
+      el('p', { class: 'share-intro', text: sum.antigo ? t(sum.commit ? 'app.restauro.antigoGit' : 'app.restauro.antigo') : t('app.restauro.de', { data: dateTimeFmt.format(new Date(sum.criado)), versao: sum.app || '?' }) }),
       el('ul', { class: 'restore-list' }, ...items.filter(Boolean)),
       el('p', { class: 'share-intro', text: t('app.restauro.modos') + (sum.antigo ? '' : ' ' + t('app.restauro.modoSubstituir')) }),
       panelBtns), 'narrow');

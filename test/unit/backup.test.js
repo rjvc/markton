@@ -22,7 +22,7 @@ function setup() {
   fs.writeFileSync(path.join(data, '.markton-secret'), 'segredo');
   fs.writeFileSync(path.join(data, '.markton-seguranca.json'), '{"totp":{"secret":"X"}}');
   fs.writeFileSync(path.join(data, '.markton-sessoes.json'), '{}');
-  fs.writeFileSync(path.join(data, '.markton-partilhas.json'), '{}');
+  fs.writeFileSync(path.join(data, '.markton-partilhas.json'), '{"links":{}}');
   fs.writeFileSync(path.join(data, '.markton-password.json'), '{"hash":"x"}');
   fs.writeFileSync(path.join(data, '.markton-dispositivos.json'), '{}');
   fs.writeFileSync(path.join(data, '.markton-tokens.json'), '{"tokens":[{"hash":"x"}]}');
@@ -37,12 +37,39 @@ function setup() {
 }
 const files = (remote) => git('--git-dir', remote, 'ls-tree', '-r', '--name-only', 'main').split('\n').filter(Boolean).sort();
 
-test('envia documentos e imagens, nunca segredos, lixo nem histórico', async () => {
+const TUDO = ['.historico/v.md', '.lixo/x.md', '.markton-meta.json', '.markton-partilhas.json', '.media/a.png'];
+
+test('envia o mesmo que o .zip (notas, imagens, histórico, lixo, partilhas, favoritos) e nunca segredos', async () => {
   const { data, remote, done } = setup();
   const b = createBackup({ dataDir: data, url: 'file://' + remote, log: silent });
   const r = await b.run('manual');
   assert.equal(r.pushed, true);
-  assert.deepEqual(files(remote), ['.markton-meta.json', '.media/a.png', 'A.md', 'Pasta/B.md']);
+  assert.deepEqual(files(remote), [...TUDO, 'A.md', 'Pasta/B.md']);
+  done();
+});
+
+test('o manifesto do backup vai no commit, escrito a cada envio', async () => {
+  const { data, remote, done } = setup();
+  let n = 0;
+  const manifest = () => ({ formato: 'markton-backup', versao: 2, n: ++n });
+  const b = createBackup({ dataDir: data, url: 'file://' + remote, log: silent, manifest });
+  await b.run('manual');
+  assert.ok(files(remote).includes('.markton-backup.json'));
+  const m = JSON.parse(git('--git-dir', remote, 'show', 'main:.markton-backup.json'));
+  assert.equal(m.formato, 'markton-backup');
+  assert.equal(m.n, 1);
+  done();
+});
+
+test('o manifesto não cria commits sozinho: só a data de criação mudou, não há alterações', async () => {
+  const { data, remote, done } = setup();
+  const manifest = () => ({ formato: 'markton-backup', versao: 2, criado: new Date().toISOString(), notas: 2 });
+  const b = createBackup({ dataDir: data, url: 'file://' + remote, log: silent, manifest });
+  await b.run();
+  await new Promise((r) => setTimeout(r, 5));
+  const r2 = await b.run();
+  assert.equal(r2.changes, 0);
+  assert.equal(git('--git-dir', remote, 'rev-list', '--count', 'main'), '1');
   done();
 });
 
@@ -57,7 +84,7 @@ test('só cria commit quando há alterações e não reenvia sem necessidade', a
   fs.rmSync(path.join(data, 'Pasta', 'B.md'));
   const r3 = await b.run();
   assert.equal(r3.changes, 2);
-  assert.deepEqual(files(remote), ['.markton-meta.json', '.media/a.png', 'A.md']);
+  assert.deepEqual(files(remote), [...TUDO, 'A.md']);
   assert.equal(git('--git-dir', remote, 'rev-list', '--count', 'main'), '2');
   assert.match(b.status().lastCommit, /^[0-9a-f]{7}$/);
   done();
@@ -145,7 +172,7 @@ test('o token chega ao servidor git no cabeçalho Authorization', async () => {
   done();
 });
 
-test('lista branca: só notas, .media, configuração e favoritos; qualquer outro ficheiro oculto fica de fora', async () => {
+test('lista branca: só o conteúdo do backup; qualquer outro ficheiro oculto fica de fora', async () => {
   const { data, remote, done } = setup();
   // um ficheiro de segredos que uma versão futura junte a /data, e outros que não são notas
   fs.writeFileSync(path.join(data, '.markton-oauth.json'), '{"segredo":1}');
@@ -156,11 +183,11 @@ test('lista branca: só notas, .media, configuração e favoritos; qualquer outr
   fs.writeFileSync(path.join(data, '.outra', 'x.md'), 'x');
   const b = createBackup({ dataDir: data, url: 'file://' + remote, log: silent });
   await b.run('manual');
-  assert.deepEqual(files(remote), ['.markton-config.json', '.markton-meta.json', '.media/a.png', 'A.md', 'Pasta/B.md']);
+  assert.deepEqual(files(remote), [...TUDO.slice(0, 2), '.markton-config.json', ...TUDO.slice(2), 'A.md', 'Pasta/B.md']);
   done();
 });
 
-test('todos os ficheiros .markton-*.json que o código escreve estão excluídos (salvo configuração e favoritos)', async () => {
+test('todos os ficheiros .markton-* que o código escreve estão excluídos (salvo configuração, favoritos, partilhas e manifesto)', async () => {
   const root = path.join(__dirname, '..', '..');
   const src = [path.join(root, 'server.js'), ...fs.readdirSync(path.join(root, 'lib')).map((f) => path.join(root, 'lib', f))]
     .filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
@@ -171,7 +198,7 @@ test('todos os ficheiros .markton-*.json que o código escreve estão excluídos
   const b = createBackup({ dataDir: data, url: 'file://' + remote, log: silent });
   await b.run('manual');
   const sent = files(remote).filter((f) => f.startsWith('.markton-'));
-  assert.deepEqual(sent, ['.markton-config.json', '.markton-meta.json']);
+  assert.deepEqual(sent, ['.markton-backup.json', '.markton-config.json', '.markton-meta.json', '.markton-partilhas.json']);
   done();
 });
 

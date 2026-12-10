@@ -318,7 +318,7 @@ Some settings live in the app and apply on every device: the templates and journ
 
 ## Backups
 
-**Automatic, to a private git repository.** Every 10 minutes Markton commits what changed to a git repository, so you get an off-site copy with full history. Only an allow-list is backed up: the notes, the images and PDFs, the settings and the favourites. Secrets (session key, password hash, 2FA, sessions, API tokens, public links), the trash and the internal history stay out.
+**Automatic, to a private git repository.** Every 10 minutes Markton commits what changed to a git repository, so you get an off-site copy with full history. It backs up the same as the `.zip` below (notes and folders, images and PDFs, version history, trash, spaces, settings, favourites, public links and the manifest) and never the sign-in secrets listed under *What a backup never has*. Only an allow-list goes in: any other hidden file stays out.
 
 1. On GitHub, create an empty **private** repository, for example `markton-data`.
 2. Create a fine-grained token (*Settings → Developer settings → Fine-grained tokens*) with access to that repository only and *Contents: Read and write*.
@@ -337,7 +337,9 @@ The status, the last error and a *Back up now* button are in **Settings → Data
 
 The swap is all or nothing: if something fails half way (or the server stops), everything goes back to how it was, on the spot or at the next start. To undo a *Replace everything*, stop the server, move the notes, folders, `.media`, `.historico`, `.lixo` and the `.markton-config.json`, `.markton-meta.json` and `.markton-partilhas.json` files out of the data folder, move everything inside `.restauro-<date>` back into it, and start the server. Delete `.restauro-<date>` when you no longer need it.
 
-**Restore from the git repository.** On a new server, clone the backup repository into the data folder with `git clone -c core.symlinks=false …` and start Markton.
+**Restore from the git repository.** **Settings → Data and backup → Restore from backup repository** restores the latest commit, with the same summary, the same *Merge* and *Replace everything*, and the same checks as a `.zip`; the summary also shows the commit and its date. By default it reads the repository set on this server (`BACKUP_GIT_*`). To restore another server's backup, type its `https://` address and a token that can read it: the token is only used for that restore and is never saved, logged or shown in errors (it travels in an HTTP header, not in the clone's remote). The repository is cloned with only the last commit, without checkout, hooks or submodules, into a temporary folder that is always deleted. Symbolic links and submodules in the repository are refused, and so are addresses that aren't `https://` (`file://`, `ssh://`, `git://`) or that point to a local or internal network (`localhost`, `127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`, `fc00::/7` and names that resolve to them). Limits: 2 GB for the clone, plus the `.zip` limits. Only the latest commit can be restored; for an older one, clone the repository and check out that commit (below). A repository made before Markton wrote the manifest can only be merged, and only its notes and images come in.
+
+Without the app, on a new server: clone the backup repository into the data folder with `git clone -c core.symlinks=false …` and start Markton.
 
 ## Encrypted notes
 
