@@ -6,16 +6,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startServer, client, enc } = require('../helpers/server');
+const { startGitServer } = require('../helpers/git-http');
 const { readZip } = require('../helpers/zip');
 
 const PNG = Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), Buffer.alloc(16)]);
 
 test('API de documentos, pastas, partilhas, lixo, imagens e backup', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'folha-api-'));
-  const remote = path.join(root, 'remote.git');
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
-  const srv = await startServer({ env: { BACKUP_GIT_URL: 'file://' + remote } });
-  t.after(async () => { await srv.stop(); fs.rmSync(root, { recursive: true, force: true }); });
+  // (o repositório do backup: no servidor git de teste em 127.0.0.1, com BACKUP_GIT_ALLOW_PRIVATE)
+  const gitSrv = await startGitServer();
+  const gitUrl = gitSrv.create('remote');
+  const remote = gitSrv.path('remote');
+  const srv = await startServer({ env: { BACKUP_GIT_URL: gitUrl, BACKUP_GIT_ALLOW_PRIVATE: 'true' } });
+  t.after(async () => { await srv.stop(); await gitSrv.stop(); fs.rmSync(root, { recursive: true, force: true }); });
   const c = client(srv.url);
   await c.login();
 

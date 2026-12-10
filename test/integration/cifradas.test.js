@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startServer, client, PASS, enc } = require('../helpers/server');
+const { startGitServer } = require('../helpers/git-http');
 const { readZip } = require('../helpers/zip');
 const C = require('../../public/js/cifra.js');
 
@@ -51,12 +52,14 @@ function agent(base, token) {
 
 test('notas cifradas: o servidor só guarda, valida e esconde', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'folha-cifradas-'));
-  const remote = path.join(root, 'remote.git');
+  // (o repositório do backup: no servidor git de teste em 127.0.0.1, com BACKUP_GIT_ALLOW_PRIVATE)
+  const gitSrv = await startGitServer();
+  const gitUrl = gitSrv.create('remote');
+  const remote = gitSrv.path('remote');
   const dataDir = path.join(root, 'data');
   fs.mkdirSync(dataDir);
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
-  const srv = await startServer({ env: { BACKUP_GIT_URL: 'file://' + remote }, dataDir });
-  t.after(async () => { await srv.stop(); fs.rmSync(root, { recursive: true, force: true }); });
+  const srv = await startServer({ env: { BACKUP_GIT_URL: gitUrl, BACKUP_GIT_ALLOW_PRIVATE: 'true' }, dataDir });
+  t.after(async () => { await srv.stop(); await gitSrv.stop(); fs.rmSync(root, { recursive: true, force: true }); });
   const c = client(srv.url);
   await c.login();
   const url = '/api/docs/' + enc(NOTA);

@@ -45,6 +45,7 @@
     $('#setupTitle').textContent = t(TITULOS[passo]);
     $('#setupStep').textContent = t('configurar.passo', { atual: PASSOS.indexOf(passo) + 1, total: PASSOS.length });
     document.title = t(TITULOS[passo]) + ' | Markton';
+    if (passo === 'backup') prepararBackup();
     const foco = document.querySelector(`.setup-pane[data-passo="${passo}"] input, .setup-pane[data-passo="${passo}"] button, .setup-pane[data-passo="${passo}"] a`);
     if (foco) foco.focus();
   }
@@ -238,8 +239,56 @@
   $('#mfaNext').addEventListener('click', depoisDaSeguranca);
   $('#mfaSkip').addEventListener('click', depoisDaSeguranca);
 
-  /* ---------- 4. O backup (opcional): configura-se nas Definições → Dados e backup ---------- */
+  /* ---------- 4. O backup (opcional): o repositório git, com a API das Definições (/api/backup/config) ---------- */
 
+  // O token só se escreve: o servidor guarda-o e nunca o devolve. Configurado no ambiente do servidor, só se avisa.
+  let backupEditavel = true;
+  async function prepararBackup() {
+    try {
+      const c = await api('GET', '/api/backup/config');
+      backupEditavel = c.editavel;
+      $('#backupEnv').hidden = c.editavel;
+      $('#backupPrivado').hidden = !c.privados;
+      $('#backupFields').hidden = !c.editavel;
+      $('#backupTest').hidden = !c.fonte && !c.editavel;
+      if (c.url && !$('#backupUrl').value) $('#backupUrl').value = c.url;
+    } catch { /* fica o formulário */ }
+  }
+  const backupBox = () => { erro($('#backupError'), ''); $('#backupOk').hidden = true; };
+  const backupPedido = () => {
+    const url = $('#backupUrl').value.trim();
+    const token = $('#backupToken').value;
+    return url ? { url, ...(token ? { token } : {}) } : {};
+  };
+  for (const id of ['#backupUrl', '#backupToken']) $(id).addEventListener('input', backupBox);
+  $('#backupTest').addEventListener('click', async () => {
+    backupBox();
+    const btn = $('#backupTest');
+    const body = backupEditavel ? backupPedido() : {};
+    if (backupEditavel && !body.url) { $('#backupUrl').focus(); return erro($('#backupError'), t('app.restauroGit.semUrl')); }
+    busy(btn, true);
+    try {
+      const r = await api('POST', '/api/backup/config/testar', body);
+      $('#backupOk').querySelector('span').textContent = t('app.backupGit.ligacaoOk', { n: r.ramos });
+      $('#backupOk').hidden = false;
+    } catch (e) { erro($('#backupError'), e.message); }
+    busy(btn, false);
+  });
+  $('#backupForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    backupBox();
+    if (!backupEditavel) return ir('fim');
+    const body = backupPedido();
+    if (!body.url) { $('#backupUrl').focus(); return erro($('#backupError'), t('app.restauroGit.semUrl')); }
+    const btn = $('#backupSave');
+    busy(btn, true);
+    try {
+      await api('POST', '/api/backup/config', body);
+      $('#backupToken').value = '';
+      ir('fim');
+    } catch (err) { erro($('#backupError'), err.message); }
+    busy(btn, false);
+  });
   $('#backupSkip').addEventListener('click', () => ir('fim'));
 
   /* ---------- Arranque: em que passo estamos ---------- */

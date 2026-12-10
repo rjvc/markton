@@ -5537,17 +5537,67 @@
     ];
   }
 
+  // O backup git: o repositório (URL, token, intervalo), «Testar ligação», o estado e «Fazer backup agora». A API é a de
+  // lib/backup-config.js (a mesma do assistente do primeiro arranque). O token só se escreve: o servidor diz só se está
+  // definido, e «Substituir» abre o campo para um novo. Configurado no ambiente do servidor, só se mostra.
   async function backupGitSection() {
-    let b = null;
-    try { b = await api('GET', '/api/backup/git'); } catch { b = null; }
-    if (!b || !b.enabled) return optSection('backup-git', el('p', { class: 'share-intro', text: t('app.integracoes.gitNaoConfigurado') }));
-    const statusText = b.lastError ? t('app.integracoes.gitErro', { erro: b.lastError }) : b.lastSuccess ? t('app.integracoes.gitUltimo', { quando: ago(b.lastSuccess) }) + (b.lastCommit ? t('app.integracoes.gitCommit', { commit: b.lastCommit }) : '') : t('app.integracoes.gitNuncaCorreu');
-    const runBtn = el('button', { class: 'btn', onclick: async () => {
+    let c = null;
+    try { c = await api('GET', '/api/backup/config'); } catch { c = null; }
+    if (!c) return optSection('backup-git', el('p', { class: 'share-intro', text: t('app.integracoes.gitNaoConfigurado') }));
+    const b = c.estado;
+    const field = (label, input, hint) => el('label', { class: 'sp-field' }, el('span', { class: 'sp-label', text: label }), input, hint ? el('span', { class: 'sp-note', text: hint }) : null);
+    const url = el('input', { id: 'backupUrl', class: 'sp-input', type: 'url', autocomplete: 'off', spellcheck: 'false', maxlength: '2000', value: c.url, placeholder: 'https://github.com/…/….git', disabled: c.editavel ? null : '' });
+    const token = el('input', { id: 'backupToken', class: 'sp-input', type: 'password', autocomplete: 'new-password', maxlength: '1000', hidden: c.tokenDefinido ? '' : null });
+    const tokenSet = c.tokenDefinido ? el('div', { class: 'sec-btns', id: 'backupTokenSet' },
+      el('span', { class: 'doc-meta', text: t('app.backupGit.definido') }),
+      c.editavel ? el('button', { class: 'btn', type: 'button', id: 'backupTokenReplace', onclick: () => { tokenSet.hidden = true; token.hidden = false; token.focus(); } }, t('app.backupGit.substituir')) : null) : null;
+    const MINUTOS = [5, 10, 15, 30, 60, 180, 360, 720, 1440];
+    if (!MINUTOS.includes(c.intervalo)) MINUTOS.push(c.intervalo);
+    const every = (n) => (n % 60 === 0 ? t('app.backupGit.horas', { n: n / 60 }) : t('app.backupGit.minutos', { n }));
+    const interval = el('select', { id: 'backupInterval', class: 'sp-input sp-short', disabled: c.editavel ? null : '' },
+      ...MINUTOS.sort((x, y) => x - y).map((n) => el('option', { value: String(n), selected: n === c.intervalo ? '' : null, text: every(n) })));
+    // O que se manda: o token só se foi escrito (sem ele, o servidor fica com o guardado, e só para o mesmo endereço)
+    const typed = () => ({ url: url.value.trim(), ...(token.hidden || !token.value ? {} : { token: token.value }) });
+    const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = label; };
+    const testBtn = el('button', { class: 'btn', type: 'button', id: 'backupTest', onclick: async () => {
+      busy(testBtn, true, t('app.backupGit.aTestar'));
+      try {
+        const r = await api('POST', '/api/backup/config/testar', c.editavel && url.value.trim() ? typed() : {});
+        toast(t('app.backupGit.ligacaoOk', { n: r.ramos }));
+      } catch (e) { toast(e.message, 'error'); }
+      busy(testBtn, false, t('app.backupGit.testar'));
+    } }, t('app.backupGit.testar'));
+    const saveBtn = c.editavel ? el('button', { class: 'btn primary', type: 'submit', id: 'backupSave' }, t('app.backupGit.guardar')) : null;
+    const offBtn = c.editavel && c.fonte ? el('button', { class: 'btn danger-outline', type: 'button', id: 'backupOff', onclick: async () => {
+      try { await api('DELETE', '/api/backup/config'); toast(t('app.backupGit.desligado')); } catch (e) { toast(e.message, 'error'); }
+      refreshSettings();
+    } }, t('app.backupGit.desligar')) : null;
+    const form = el('form', { class: 'backup-form', id: 'backupForm', onsubmit: async (e) => {
+      e.preventDefault();
+      if (!url.value.trim()) { toast(t('app.restauroGit.semUrl'), 'error'); url.focus(); return; }
+      busy(saveBtn, true);
+      try {
+        await api('POST', '/api/backup/config', { ...typed(), intervalo: Number(interval.value) });
+        token.value = '';
+        toast(t('app.backupGit.guardado'));
+        refreshSettings();
+      } catch (err) { toast(err.message, 'error'); busy(saveBtn, false); }
+    } },
+    el('p', { class: 'share-intro', text: c.editavel ? t('app.backupGit.intro') : t('app.backupGit.ambiente') }),
+    c.privados ? el('p', { class: 'share-intro', id: 'backupPrivado', text: t('app.backupGit.privados') }) : null,
+    field(t('app.restauroGit.url'), url),
+    field(t('app.restauroGit.token'), el('div', {}, tokenSet, token), c.editavel ? t('app.backupGit.tokenNota') : null),
+    field(t('app.backupGit.intervalo'), interval),
+    el('div', { class: 'sec-btns' }, testBtn, saveBtn, offBtn));
+    if (!b.enabled) return optSection('backup-git', form);
+    const when = b.lastSuccess ? t('app.integracoes.gitUltimo', { quando: ago(b.lastSuccess) }) + ` (${dateTimeFmt.format(new Date(b.lastSuccess))})` + (b.lastCommit ? t('app.integracoes.gitCommit', { commit: b.lastCommit }) : '') : '';
+    const statusText = b.lastError ? t('app.integracoes.gitErro', { erro: b.lastError }) + (when ? ' · ' + when : '') : when || t('app.integracoes.gitNuncaCorreu');
+    const runBtn = el('button', { class: 'btn', id: 'backupNow', onclick: async () => {
       runBtn.disabled = true; runBtn.textContent = t('app.integracoes.gitAEnviar');
       try { const r = await api('POST', '/api/backup/git'); toast(r.lastError ? t('app.integracoes.gitFalhou', { erro: r.lastError }) : t('app.integracoes.gitFeito'), r.lastError ? 'error' : ''); } catch (e) { toast(e.message, 'error'); }
       refreshSettings();
     } }, icon('i-cloud'), t('app.integracoes.gitAgora'));
-    return optSection('backup-git', el('div', { class: 'sec-row' + (b.lastError ? ' error' : '') },
+    return optSection('backup-git', form, el('div', { class: 'sec-row' + (b.lastError ? ' error' : ''), id: 'backupStatus' },
       el('div', { class: 'row-text' }, el('strong', { text: b.repo + (b.branch && b.branch !== 'main' ? ` (${b.branch})` : '') }), el('span', { class: 'doc-meta', text: statusText })),
       runBtn));
   }

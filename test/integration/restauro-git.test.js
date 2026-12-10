@@ -34,13 +34,18 @@ async function snapshot(c) {
 test('backup git de um servidor reposto noutro a partir do repositório', async (t) => {
   const git = await startGitServer({ token: TOKEN });
   const url = git.create('backup');
-  const a = await startServer({ env: { BACKUP_GIT_URL: url, BACKUP_GIT_TOKEN: TOKEN, BACKUP_GIT_HTTP: 'true' } });
-  const b = await startServer({ env: { MARKTON_TEST_ALLOW_LOCAL_GIT: '1' } });
-  t.after(async () => { await a.stop(); await b.stop(); await git.stop(); });
+  // A e B com BACKUP_GIT_ALLOW_PRIVATE (o servidor git de teste está em 127.0.0.1); C sem a opção, com o mesmo
+  // repositório no ambiente (e BACKUP_GIT_HTTP, para ser a rede interna a recusar); vazio: sem a opção e sem repositório
+  const a = await startServer({ env: { BACKUP_GIT_URL: url, BACKUP_GIT_TOKEN: TOKEN, BACKUP_GIT_ALLOW_PRIVATE: 'true' } });
+  const b = await startServer({ env: { BACKUP_GIT_ALLOW_PRIVATE: 'true' } });
+  const c3 = await startServer({ env: { BACKUP_GIT_URL: url, BACKUP_GIT_TOKEN: TOKEN, BACKUP_GIT_HTTP: 'true' } });
+  const vazio = await startServer();
+  t.after(async () => { await a.stop(); await b.stop(); await c3.stop(); await vazio.stop(); await git.stop(); });
   const ca = client(a.url);
   const cb = client(b.url);
-  await ca.login();
-  await cb.login();
+  const cc = client(c3.url);
+  const cd = client(vazio.url);
+  for (const c of [ca, cb, cc, cd]) await c.login();
   const responses = [];
   const keep = (r) => { responses.push(JSON.stringify(r.data)); return r; };
 
@@ -69,18 +74,55 @@ test('backup git de um servidor reposto noutro a partir do repositório', async 
   assert.ok(tree.some((n) => n.startsWith('.historico/Trabalho/Relatório/')));
   assert.ok(!tree.some((n) => /markton-(secret|password|seguranca|sessoes|dispositivos|tokens)/.test(n)), tree.join(', '));
 
-  await t.test('URL perigosos são recusados (sem a variável dos testes)', async () => {
+  await t.test('sem BACKUP_GIT_ALLOW_PRIVATE: o servidor git local é recusado no envio, em «Testar ligação» e ao repor', async () => {
+    const seen = git.seen.length;
+    // o envio do repositório do ambiente
+    const st = keep(await cc.post('/api/backup/git', {})).data;
+    assert.match(st.lastError, /rede local/);
+    // «Testar ligação» e repor: o configurado, e o mesmo escrito na app
+    for (const body of [{}, { url, token: TOKEN }, { url: url.replace('http:', 'https:'), token: TOKEN }]) {
+      const tr = keep(await cc.post('/api/backup/config/testar', body));
+      assert.equal(tr.status, 400, JSON.stringify(body));
+      assert.match(tr.data.error, /rede local|https:\/\//);
+      const rr = keep(await cc.post('/api/restauro/git', body));
+      assert.equal(rr.status, 400, JSON.stringify(body));
+      assert.match(rr.data.error, /rede local|https:\/\//);
+    }
+    assert.equal(git.seen.length, seen, 'o servidor git não foi contactado');
+    assert.deepEqual(temps(c3.dataDir), []);
+    // a opção não se liga pela API: guardar com ela no pedido continua recusado, e a vista diz que está desligada
+    for (const extra of [{ privados: true }, { allowPrivate: true }, { BACKUP_GIT_ALLOW_PRIVATE: 'true' }]) {
+      assert.equal(keep(await cd.post('/api/backup/config', { url, token: TOKEN, ...extra })).status, 400);
+      const r = keep(await cd.post('/api/backup/config', { url: url.replace('http:', 'https:'), token: TOKEN, ...extra }));
+      assert.equal(r.status, 400);
+      assert.match(r.data.error, /BACKUP_GIT_ALLOW_PRIVATE/);
+    }
+    const v = keep(await cd.get('/api/backup/config')).data;
+    assert.equal(v.privados, false);
+    assert.equal(v.fonte, null);
+    // com a opção (servidor A): aceite
+    const ok = keep(await ca.post('/api/backup/config/testar', {}));
+    assert.equal(ok.status, 200, JSON.stringify(ok.data));
+    assert.equal(keep(await ca.get('/api/backup/config')).data.privados, true);
+  });
+
+  await t.test('URL perigosos são recusados (sem BACKUP_GIT_ALLOW_PRIVATE)', async () => {
     const tries = [
       ['file:///etc/passwd', 'Só'], ['ssh://git@github.com/a/b.git', 'https://'], ['git://github.com/a/b.git', 'https://'], [url, 'https://'],
       ['https://127.0.0.1/a.git', 'rede local'], ['https://localhost/a.git', 'rede local'], ['https://[::1]/a.git', 'rede local'],
       ['https://169.254.169.254/latest/meta-data', 'rede local'], ['https://192.168.1.10/a.git', 'rede local'], ['https://dono:x@github.com/a.git', 'endereço']
     ];
     for (const [u, text] of tries) {
-      const r = keep(await ca.post('/api/restauro/git', { url: u, token: TOKEN }));
+      const r = keep(await cd.post('/api/restauro/git', { url: u, token: TOKEN }));
       assert.equal(r.status, 400, u);
       assert.match(r.data.error, /https:\/\/|rede local|endereço/, u + ' ' + text);
     }
-    assert.deepEqual(temps(a.dataDir), []);
+    assert.deepEqual(temps(vazio.dataDir), []);
+    // com a opção, file://, ssh:// e git:// continuam recusados
+    for (const u of ['file:///etc/passwd', 'ssh://git@127.0.0.1/a.git', 'git://127.0.0.1/a.git']) {
+      const r = keep(await cb.post('/api/restauro/git', { url: u, token: TOKEN }));
+      assert.equal(r.status, 400, u);
+    }
   });
 
   await t.test('o repositório configurado no servidor (por omissão): resumo do último commit, e desistir', async () => {
@@ -95,7 +137,7 @@ test('backup git de um servidor reposto noutro a partir do repositório', async 
   });
 
   await t.test('sem repositório configurado e sem URL: erro claro', async () => {
-    const r = keep(await cb.post('/api/restauro/git', {}));
+    const r = keep(await cd.post('/api/restauro/git', {}));
     assert.equal(r.status, 400);
     assert.match(r.data.error, /repositório/);
   });
@@ -142,7 +184,7 @@ test('backup git de um servidor reposto noutro a partir do repositório', async 
   await t.test('o token nunca aparece: nem nas respostas, nem nos registos, nem no que ficou no disco', () => {
     const basic = Buffer.from('x-access-token:' + TOKEN).toString('base64');
     for (const r of responses) assert.ok(!r.includes(TOKEN) && !r.includes(basic), r);
-    assert.ok(!a.output().includes(TOKEN) && !b.output().includes(TOKEN));
+    assert.ok(!a.output().includes(TOKEN) && !b.output().includes(TOKEN) && !c3.output().includes(TOKEN));
     const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(dir + '/' + e.name) : [dir + '/' + e.name]));
     for (const f of walk(b.dataDir)) assert.ok(!fs.readFileSync(f).includes(TOKEN), f);
     // (o servidor B nunca teve o token guardado; o servidor git viu-o no cabeçalho)

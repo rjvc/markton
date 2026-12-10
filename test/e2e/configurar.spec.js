@@ -11,6 +11,7 @@
 // ou um 404 (só a entrada, / → /configurar).
 const base = require('@playwright/test');
 const { startServer, USER, PASS } = require('../helpers/server');
+const { startGitServer } = require('../helpers/git-http');
 const totp = require('../../lib/totp');
 
 const { expect } = base;
@@ -151,9 +152,10 @@ async function percorrer(page, server, { lingua, mudarPara, totpLigar }) {
   } else {
     await page.click('#mfaSkip');
   }
-  // 4. O backup: nas Definições › Dados e backup
+  // 4. O backup: o repositório git (opcional), aqui saltado
   await noPasso(page, tx, 4, tx.backup);
-  await expect(page.locator('#backupLink')).toHaveAttribute('href', '/#/definicoes/dados');
+  await expect(page.locator('#backupUrl')).toBeVisible();
+  await expect(page.locator('#backupToken')).toHaveAttribute('type', 'password');
   await page.click('#backupSkip');
   // 5. Pronto
   await noPasso(page, tx, 5, tx.fim);
@@ -211,3 +213,61 @@ for (const usado of [false, true]) {
     }
   });
 }
+
+// O passo do backup usa a mesma API das Definições (/api/backup/config): testar a ligação (o token errado falha, o
+// certo passa), guardar e continuar; o token fica no servidor e nunca volta ao browser, e o backup passa a correr.
+// (BACKUP_GIT_ALLOW_PRIVATE: o servidor git de teste está em 127.0.0.1)
+base.test.describe('o passo do backup', () => {
+  base.test.use({ locale: 'pt-BR', extraHTTPHeaders: {} });
+  base.test('testar a ligação, guardar e continuar (o token nunca volta ao browser)', async ({ page }) => {
+    const TOKEN = 'ghp_tokenDoAssistente0123456789abcdef';
+    const git = await startGitServer({ token: TOKEN });
+    const url = git.create('notas');
+    const server = await startServer({ env: { ...SEM_CONTA, BACKUP_GIT_ALLOW_PRIVATE: 'true' } });
+    const srvBase = `http://localhost:${server.port}`;
+    const bodies = [];
+    page.on('response', async (r) => { if (new URL(r.url()).pathname.startsWith('/api/')) { try { bodies.push(await r.text()); } catch { /* sem corpo */ } } });
+    try {
+      await page.goto(srvBase + '/configurar');
+      await page.fill('#setupCode', await codigoDoLog(server));
+      await page.click('#codeSubmit');
+      await page.fill('#newUser', 'dono');
+      await page.fill('#newPass', 'uma-password-bem-longa');
+      await page.fill('#newPass2', 'uma-password-bem-longa');
+      await page.click('#accountSubmit');
+      await page.click('#mfaSkip');
+      await expect(page.locator('#backupUrl')).toBeVisible();
+      await expect(page.locator('#backupPrivado')).toBeVisible();
+      // sem endereço, diz o que falta
+      await page.click('#backupTest');
+      await expect(page.locator('#backupError')).toContainText('Escreve o endereço do repositório');
+      // file:// é sempre recusado
+      await page.fill('#backupUrl', 'file:///etc');
+      await page.click('#backupTest');
+      await expect(page.locator('#backupError')).toContainText('https://');
+      // o token errado: o repositório recusa
+      await page.fill('#backupUrl', url);
+      await page.fill('#backupToken', 'token-errado-123456');
+      await page.click('#backupTest');
+      await expect(page.locator('#backupError')).toContainText('Não foi possível ler o repositório');
+      await page.fill('#backupToken', TOKEN);
+      await page.click('#backupTest');
+      await expect(page.locator('#backupOk')).toContainText('Ligação OK');
+      await page.click('#backupSave');
+      await expect(page.locator('#finish')).toBeVisible();
+
+      const c = await (await page.request.get(srvBase + '/api/backup/config')).json();
+      expect(c).toMatchObject({ fonte: 'app', editavel: true, tokenDefinido: true, intervalo: 10, privados: true });
+      expect(c.url).toBe(url);
+      expect(c.estado.enabled).toBe(true);
+      const r = await (await page.request.post(srvBase + '/api/backup/git', { headers: { Origin: srvBase } })).json();
+      expect(r.lastError).toBeNull();
+      expect(git.git('notas', 'rev-list', '--count', 'main')).toBe('1');
+      for (const b of bodies) expect(b.includes(TOKEN)).toBe(false);
+      expect(server.output().includes(TOKEN)).toBe(false);
+    } finally {
+      await server.stop();
+      await git.stop();
+    }
+  });
+});

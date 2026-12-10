@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { startServer, client, PASS, enc } = require('../helpers/server');
+const { startGitServer } = require('../helpers/git-http');
 const { readZip } = require('../helpers/zip');
 
 // Um agente: pedidos só com o token (sem cookies e, por omissão, sem Origin)
@@ -50,13 +51,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test('tokens de API: criar e revogar pedem a password; o token aparece uma vez e nunca vai para os backups', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'folha-agentes-'));
-  const remote = path.join(root, 'remote.git');
+  // (o repositório do backup: no servidor git de teste em 127.0.0.1, com BACKUP_GIT_ALLOW_PRIVATE)
+  const gitSrv = await startGitServer();
+  const gitUrl = gitSrv.create('remote');
+  const remote = gitSrv.path('remote');
   const dataDir = path.join(root, 'data');
   fs.mkdirSync(dataDir);
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', remote]);
-  const env = { BACKUP_GIT_URL: 'file://' + remote };
+  const env = { BACKUP_GIT_URL: gitUrl, BACKUP_GIT_ALLOW_PRIVATE: 'true' };
   let srv = await startServer({ env, dataDir });
-  t.after(async () => { await srv.stop(); fs.rmSync(root, { recursive: true, force: true }); });
+  t.after(async () => { await srv.stop(); await gitSrv.stop(); fs.rmSync(root, { recursive: true, force: true }); });
   const c = client(srv.url);
   const tokensFile = path.join(dataDir, '.markton-tokens.json');
   let made;

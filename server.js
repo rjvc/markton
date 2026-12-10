@@ -3,13 +3,15 @@
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { createStore } = require('./lib/store');
 const espacos = require('./public/js/espacos.js');
 const { zipWriter } = require('./lib/zip');
 const { createRestore } = require('./lib/restauro');
-const { createGitSource, basicOf } = require('./lib/restauro-git');
+const { createGitSource, checkUrl, basicOf } = require('./lib/restauro-git');
+const { createBackupConfig } = require('./lib/backup-config');
 const { createSecurity } = require('./lib/security');
 const { createBackup } = require('./lib/backup');
 const webauthn = require('./lib/webauthn');
@@ -533,20 +535,40 @@ function sendJson(res, status, obj) {
 const store = createStore(DATA_DIR);
 // Repor um backup .zip (Definições › Dados e backup): lib/restauro.js
 const restore = createRestore({ dataDir: DATA_DIR, store });
-// Repor a partir de um repositório git (lib/restauro-git.js). MARKTON_TEST_ALLOW_LOCAL_GIT=1: só para os testes (aceita
-// http:// e endereços locais num URL escrito na app, para o servidor git de teste em 127.0.0.1); nunca em produção.
+// Repor a partir de um repositório git (lib/restauro-git.js)
 const gitSource = createGitSource();
-const GIT_TEST_LOCAL = process.env.MARKTON_TEST_ALLOW_LOCAL_GIT === '1';
-const backup = createBackup({
-  dataDir: DATA_DIR,
-  repo: process.env.BACKUP_GIT_REPO || '',
-  url: process.env.BACKUP_GIT_URL || '',
-  token: process.env.BACKUP_GIT_TOKEN || '',
-  branch: process.env.BACKUP_GIT_BRANCH || 'main',
-  insecureHttp: process.env.BACKUP_GIT_HTTP === 'true',
-  intervalMin: Number(process.env.BACKUP_INTERVAL_MIN || 10),
-  manifest: () => store.backupManifest({ app: APP_VERSION })
+// BACKUP_GIT_ALLOW_PRIVATE=true: o backup, «Testar ligação» e repor aceitam um repositório na rede local ou no próprio
+// servidor (Gitea, Forgejo…), por https ou http. Só no ambiente: nem a app nem a API o ligam (a app só mostra que está
+// ligado). Com ele ligado, quem configura o backup na app consegue chegar a máquinas da rede interna.
+const ALLOW_PRIVATE = process.env.BACKUP_GIT_ALLOW_PRIVATE === 'true';
+// O repositório do backup git: o do ambiente (BACKUP_GIT_*), que manda, ou o configurado na app (lib/backup-config.js,
+// também pelo assistente do primeiro arranque). Mudar a configuração na app troca o backup sem reiniciar.
+const backupConfig = createBackupConfig({
+  dataDir: DATA_DIR, checkUrl, allowPrivate: ALLOW_PRIVATE,
+  env: {
+    BACKUP_GIT_REPO: process.env.BACKUP_GIT_REPO, BACKUP_GIT_URL: process.env.BACKUP_GIT_URL, BACKUP_GIT_TOKEN: process.env.BACKUP_GIT_TOKEN,
+    BACKUP_GIT_BRANCH: process.env.BACKUP_GIT_BRANCH, BACKUP_GIT_HTTP: process.env.BACKUP_GIT_HTTP, BACKUP_INTERVAL_MIN: process.env.BACKUP_INTERVAL_MIN
+  }
 });
+const backupManifest = () => store.backupManifest({ app: APP_VERSION });
+let backup = createBackup({ dataDir: DATA_DIR, manifest: backupManifest });
+let backupStarted = false;
+async function configureBackup() {
+  const cfg = await backupConfig.effective();
+  const old = backup;
+  old.stop();
+  await old.idle();
+  backup = createBackup({ dataDir: DATA_DIR, ...(cfg || {}), allowPrivate: ALLOW_PRIVATE, manifest: backupManifest });
+  if (backupStarted) backup.start();
+}
+// O estado do backup git (um erro nosso vai na língua de quem pede; o do git fica como o git o deu)
+function backupStatus(req) {
+  const { lastErrorKey, lastErrorParams, ...estado } = backup.status();
+  if (lastErrorKey) estado.lastError = tDe(req)(lastErrorKey, lastErrorParams || undefined);
+  return estado;
+}
+// O repositório configurado, para repor dele ou testar a ligação (com as mesmas verificações do envio)
+const configuredRepo = () => backup.source();
 const fail = (status, chave, params) => { throw httpError(status, chave, params); };
 
 async function readRaw(req, limit) {
@@ -822,10 +844,35 @@ async function handleApi(req, res, url) {
   if (resource === 'backup' && parts[2] === 'git' && parts.length === 3) {
     allow(req, 'GET', 'POST');
     if (req.method === 'POST') { try { await backup.run('manual'); } catch { /* o estado leva o erro */ } }
-    // (um erro nosso vai na língua de quem pede; o do git fica como o git o deu)
-    const { lastErrorKey, ...estado } = backup.status();
-    if (lastErrorKey) estado.lastError = tDe(req)(lastErrorKey);
-    return sendJson(res, 200, estado);
+    return sendJson(res, 200, backupStatus(req));
+  }
+  // A configuração do repositório de backup (lib/backup-config.js): a mesma API para as Definições e para o assistente
+  // do primeiro arranque. O token só se escreve: nenhuma resposta o leva (a vista diz só se está definido).
+  if (resource === 'backup' && parts[2] === 'config' && parts.length === 3) {
+    allow(req, 'GET', 'POST', 'DELETE');
+    if (req.method === 'POST') {
+      await backupConfig.save(await readBody(req, 16 * 1024));
+      await configureBackup();
+      console.log('Backup git: repositório configurado na app (' + backup.status().repo + ')');
+    } else if (req.method === 'DELETE') {
+      await backupConfig.remove();
+      await configureBackup();
+      console.log('Backup git: desligado na app');
+    }
+    return sendJson(res, 200, { ...(await backupConfig.view()), estado: backupStatus(req) });
+  }
+  // «Testar ligação»: o URL e o token escritos (o token guardado só vai para o endereço guardado), ou o configurado
+  if (resource === 'backup' && parts[2] === 'config' && parts[3] === 'testar' && parts.length === 4) {
+    allow(req, 'POST');
+    const body = await readBody(req, 16 * 1024);
+    const repo = (await backupConfig.testTarget(body, basicOf)) || configuredRepo();
+    if (!repo) fail(400, 'erro.restauroGit.semRepositorio');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'markton-testar-'));
+    try {
+      return sendJson(res, 200, await gitSource.test(dir, repo));
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
   }
 
   // Procurar e substituir em todas as notas (pré-visualização; com "aplicar", substitui)
@@ -926,12 +973,10 @@ async function handleApi(req, res, url) {
       if (typeof body.url !== 'string' || body.url.length > 2000) fail(400, 'erro.restauroGit.url');
       if (body.token !== undefined && (typeof body.token !== 'string' || body.token.length > 1000)) fail(400, 'erro.restauroGit.token');
       const token = (body.token || '').trim();
-      repo = { url: body.url, basic: basicOf(token), branch: '', allowHttp: GIT_TEST_LOCAL, allowLocal: GIT_TEST_LOCAL, secrets: [token] };
+      repo = { url: body.url, basic: basicOf(token), branch: '', allowPrivate: ALLOW_PRIVATE, secrets: [token] };
     } else {
-      // (o do servidor foi escolhido pelo dono no ambiente: vale como está, também numa rede interna)
-      repo = backup.source();
+      repo = configuredRepo();
       if (!repo) fail(400, 'erro.restauroGit.semRepositorio');
-      repo = { ...repo, allowLocal: true };
     }
     return sendJson(res, 200, await restore.prepareWith((dir) => gitSource.open(dir, repo)));
   }
@@ -1832,6 +1877,8 @@ function startupWarnings() {
     if (WELCOME) await createWelcome(WELCOME);
     else welcomePending = true;
   }
+  try { await configureBackup(); } catch (e) { console.error('ERRO: backup git: a configuração não se leu (fica desligado):', e && e.message); }
+  backupStarted = true;
   backup.start();
   setTimeout(runMaintenance, 5 * 60 * 1000).unref();
   setInterval(runMaintenance, 24 * 3600 * 1000).unref();
