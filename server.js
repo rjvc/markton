@@ -9,6 +9,7 @@ const { createStore } = require('./lib/store');
 const espacos = require('./public/js/espacos.js');
 const { zipWriter } = require('./lib/zip');
 const { createRestore } = require('./lib/restauro');
+const { createGitSource, basicOf } = require('./lib/restauro-git');
 const { createSecurity } = require('./lib/security');
 const { createBackup } = require('./lib/backup');
 const webauthn = require('./lib/webauthn');
@@ -532,6 +533,10 @@ function sendJson(res, status, obj) {
 const store = createStore(DATA_DIR);
 // Repor um backup .zip (Definições › Dados e backup): lib/restauro.js
 const restore = createRestore({ dataDir: DATA_DIR, store });
+// Repor a partir de um repositório git (lib/restauro-git.js). MARKTON_TEST_ALLOW_LOCAL_GIT=1: só para os testes (aceita
+// http:// e endereços locais num URL escrito na app, para o servidor git de teste em 127.0.0.1); nunca em produção.
+const gitSource = createGitSource();
+const GIT_TEST_LOCAL = process.env.MARKTON_TEST_ALLOW_LOCAL_GIT === '1';
 const backup = createBackup({
   dataDir: DATA_DIR,
   repo: process.env.BACKUP_GIT_REPO || '',
@@ -539,7 +544,8 @@ const backup = createBackup({
   token: process.env.BACKUP_GIT_TOKEN || '',
   branch: process.env.BACKUP_GIT_BRANCH || 'main',
   insecureHttp: process.env.BACKUP_GIT_HTTP === 'true',
-  intervalMin: Number(process.env.BACKUP_INTERVAL_MIN || 10)
+  intervalMin: Number(process.env.BACKUP_INTERVAL_MIN || 10),
+  manifest: () => store.backupManifest({ app: APP_VERSION })
 });
 const fail = (status, chave, params) => { throw httpError(status, chave, params); };
 
@@ -909,6 +915,25 @@ async function handleApi(req, res, url) {
       req.resume(); // (o resto do .zip é lido e deitado fora, para a resposta de erro chegar)
       throw e;
     }
+  }
+  // Repor a partir do repositório git: o configurado no servidor (BACKUP_GIT_*), ou um URL e um token escritos agora
+  // (outra instância). O token escrito nunca é guardado, nem vai para os registos ou para as mensagens de erro.
+  if (resource === 'restauro' && parts[2] === 'git' && parts.length === 3) {
+    allow(req, 'POST');
+    const body = await readBody(req, 16 * 1024);
+    let repo;
+    if (body.url !== undefined && body.url !== null && body.url !== '') {
+      if (typeof body.url !== 'string' || body.url.length > 2000) fail(400, 'erro.restauroGit.url');
+      if (body.token !== undefined && (typeof body.token !== 'string' || body.token.length > 1000)) fail(400, 'erro.restauroGit.token');
+      const token = (body.token || '').trim();
+      repo = { url: body.url, basic: basicOf(token), branch: '', allowHttp: GIT_TEST_LOCAL, allowLocal: GIT_TEST_LOCAL, secrets: [token] };
+    } else {
+      // (o do servidor foi escolhido pelo dono no ambiente: vale como está, também numa rede interna)
+      repo = backup.source();
+      if (!repo) fail(400, 'erro.restauroGit.semRepositorio');
+      repo = { ...repo, allowLocal: true };
+    }
+    return sendJson(res, 200, await restore.prepareWith((dir) => gitSource.open(dir, repo)));
   }
   if (resource === 'restauro' && parts.length === 3) {
     allow(req, 'POST', 'DELETE');
@@ -1547,7 +1572,15 @@ function printSetupCode(code, motivo) {
   console.log(lines.join('\n'));
 }
 const setup = createSetup({ log: printSetupCode });
-const SETUP_PATHS = new Set(['/configurar', '/configurar.html', '/configurar.js']);
+// O script do assistente fica em /js/configurar.js: no #6 era /configurar.js, e um service worker de uma instalação
+// anterior pode ter guardado essa versão em cache (ver o início de public/js/configurar.js)
+const SETUP_PATHS = new Set(['/configurar', '/configurar.html', '/js/configurar.js']);
+// Os ficheiros que o assistente carrega (configurar.html e o que o style.css pede): em modo de configuração só se
+// servem estes. Tudo o resto (a app, o login, as partilhas, o service worker) leva ao assistente. O /sw.js fica de fora
+// de propósito: um service worker instalado agora tomaria conta da página do assistente.
+const SETUP_ASSETS = new Set(['/theme.js', '/style.css', '/js/i18n.js', '/i18n/en.js', '/i18n/pt-PT.js', '/vendor/qrcode.min.js',
+  '/icon.svg', '/favicon.ico', '/manifest.webmanifest']);
+const isSetupAsset = (rel) => Boolean(rel) && (SETUP_ASSETS.has(rel) || rel.startsWith('/vendor/fonts/') || rel.startsWith('/icons/'));
 const isSetupPath = (pathname) => pathname === '/api/configurar' || pathname.startsWith('/api/configurar/') || SETUP_PATHS.has(staticPath(pathname));
 const setupCookieName = (req) => (isHttps(req) ? '__Host-' : '') + 'markton_configurar';
 const SETUP_ERRORS = { errado: 'erro.configurarErrado', expirado: 'erro.configurarExpirado', usado: 'erro.configurarUsado', esgotado: 'erro.configurarEsgotado' };
@@ -1570,15 +1603,15 @@ async function handleSetup(req, res, url) {
   const rel = staticPath(p);
   if (SETUP_PATHS.has(rel)) {
     if (mutating) return send(res, 405, t('erro.metodoNaoPermitidoCurto'));
-    return serveStatic(req, res, new URL(rel === '/configurar.js' ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
+    return serveStatic(req, res, new URL(rel === '/js/configurar.js' ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
   }
   // A API (a da app, a dos agentes e o MCP) ainda não existe: 503, com o sítio do assistente
   if (p.startsWith('/api/') || isAgentPath(p) || mutating) {
     res.setHeader('Retry-After', '60');
     return sendJson(res, 503, { error: t('erro.porConfigurar'), configurar: '/configurar' });
   }
-  if (isPublicAsset(p) && !['/login', '/login.html'].includes(rel)) return serveStatic(req, res, url);
-  // Qualquer outra página (a app, o login) leva ao assistente
+  if (isSetupAsset(rel)) return serveStatic(req, res, url);
+  // Qualquer outra página ou ficheiro (a app, o login) leva ao assistente
   return send(res, 302, '', { Location: '/configurar', 'Cache-Control': 'no-store' });
 }
 

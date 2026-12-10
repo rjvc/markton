@@ -117,7 +117,7 @@ test('abrir um endereço da API num separador não fica guardado no lugar da app
   await loginOk(page, server);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   const shell = () => page.evaluate(async () => {
     const name = (await caches.keys()).find((k) => k.startsWith('markton-app-'));
     const hit = name && await (await caches.open(name)).match('/');
@@ -133,7 +133,7 @@ test('abrir um endereço da API num separador não fica guardado no lugar da app
     expect(await shell(), p).toBe('<!doctype html>');
   }
   await page.goto(server.base + '/');
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   expect(await shell()).toBe('<!doctype html>');
   // e nenhuma cache da app ficou com respostas da API
   const leaked = await page.evaluate(async () => {

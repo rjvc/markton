@@ -11,7 +11,7 @@ test('definições: uma página com secções, Ctrl+, , endereço próprio e op�
   // Ctrl+, abre na primeira secção
   await page.keyboard.press('Control+,');
   await expect(page$(page)).toBeVisible();
-  await expect(page.locator('.workspace')).toBeHidden();
+  await expect(page.locator('#workspace')).toBeHidden();
   await expect(page.locator('#docTitle')).toHaveAttribute('placeholder', 'Definições');
   await expect(page.locator('.settings-head h2')).toHaveText('Aparência');
   await expect(page).toHaveURL(/#\/definicoes\/aparencia$/);
@@ -80,7 +80,7 @@ test('definições: uma página com secções, Ctrl+, , endereço próprio e op�
   // o menu ⋯ ficou só com o documento; o resto está no menu da conta
   await page.locator('.start-item, .doc-row').first().click();
   await expect(page$(page)).toBeHidden();
-  await expect(page.locator('.workspace')).toBeVisible();
+  await expect(page.locator('#workspace')).toBeVisible();
   await page.click('#moreBtn');
   for (const a of ['trash', 'security', 'theme', 'shortcuts', 'backup']) await expect(page.locator(`#moreMenu [data-action="${a}"]`)).toHaveCount(0);
   await page.keyboard.press('Escape');

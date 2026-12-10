@@ -70,7 +70,7 @@ test('vista Tarefas: junta as tarefas de todas as notas, por data ou por nota, c
   await page.click('#tasksBtn');
   await expect(tasksPage(page)).toBeVisible();
   await expect(page.locator('#startPage')).toBeHidden();
-  await expect(page.locator('.workspace')).toBeHidden();
+  await expect(page.locator('#workspace')).toBeHidden();
   await expect(page).toHaveURL(/#\/tarefas$/);
   await expect(page).toHaveTitle('Tarefas | Markton');
   await expect(page.locator('#docTitle')).toHaveAttribute('placeholder', 'Tarefas');

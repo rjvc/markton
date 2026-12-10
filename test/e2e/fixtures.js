@@ -44,7 +44,7 @@ async function loginOk(page, server) {
   await login(page, server);
   await page.waitForURL((u) => !u.pathname.startsWith('/login'));
   // a app abre na página de início (ou na nota do endereço)
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   // e acabou de arrancar: um page.goto('/#nota') a meio do arranque abria a nota duas vezes (pelo arranque e pelo
   // hashchange) e a segunda limpava o que já se tinha escrito, por exemplo a frase-passe de uma nota cifrada
   await page.locator('body[data-pronta]').waitFor({ state: 'attached' });

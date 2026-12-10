@@ -3,6 +3,18 @@
   'use strict';
 
   const $ = (s) => document.querySelector(s);
+  // Painéis: o segundo (o da direita, com dois lado a lado) é uma cópia do primeiro, feita já, antes de a app ligar
+  // os eventos e criar os editores. Os ids levam um «2» no fim; voltar/avançar e a barra de formatação são da app toda
+  // (ver «Painéis»). Só está na página com dois painéis: com um, a página é a de sempre
+  const group2 = (() => {
+    const g1 = $('#group').cloneNode(true);
+    g1.querySelectorAll('.doctab-nav, .fmtbar').forEach((n) => n.remove());
+    for (const n of [g1, ...g1.querySelectorAll('[id]')]) n.id += '2';
+    for (const a of ['aria-controls', 'aria-labelledby']) g1.querySelectorAll(`[${a}]`).forEach((n) => n.setAttribute(a, n.getAttribute(a) + '2'));
+    g1.classList.remove('active');
+    g1.hidden = true;
+    return g1;
+  })();
   const els = {
     body: document.body,
     preview: $('#preview'),
@@ -105,6 +117,7 @@
   // Os textos da página na língua da app, antes de o resto do código os mexer (o servidor já os pôs; isto cobre uma
   // página guardada pelo service worker noutra língua)
   I18N.aplicar();
+  I18N.aplicar(group2);
 
   // Espaços (as regras estão em js/espacos.js): há sempre um espaço ativo, e a app mostra só o que é dele. As notas de
   // fora do espaço ativo não aparecem em lado nenhum: state.docs e state.folders têm só as do espaço (applyScope);
@@ -143,6 +156,26 @@
   const vault = new Map();
   const lockEls = { pane: $('#lockPane'), form: $('#lockForm'), user: $('#lockUser'), input: $('#lockInput'), error: $('#lockError'), btn: $('#lockBtn'), force: $('#lockForce') };
   const noticeEls = { box: $('#cipherNotice'), text: $('#cipherNoticeText'), btn: $('#cipherNoticeBtn') };
+  // Os dois painéis (ver «Painéis»). `G` é o que tem o foco: é dele que são state.path, state.tabs, …, o `editor` e os
+  // elementos em els, lockEls e noticeEls; o outro guarda o que é seu em `saved`
+  function makeGroup(n) {
+    const root = n ? group2 : $('#group');
+    const q = (id) => root.querySelector('#' + id + (n ? '2' : ''));
+    return {
+      root, tabsBar: q('docTabsBar'), tabs: q('docTabs'), tabNew: q('tabNewDoc'),
+      title: q('paneTitle'), status: q('paneStatus'), seg: root.querySelector('.pane-seg'), close: q('paneClose'),
+      conflict: q('conflict'), conflictLoad: q('conflictLoad'), conflictKeep: q('conflictKeep'),
+      notice: { box: q('cipherNotice'), text: q('cipherNoticeText'), btn: q('cipherNoticeBtn') },
+      lock: { pane: q('lockPane'), form: q('lockForm'), user: q('lockUser'), input: q('lockInput'), error: q('lockError'), btn: q('lockBtn'), force: q('lockForce') },
+      workspace: q('workspace'), editorHost: q('editorHost'), splitter: q('splitter'), previewPane: q('previewPane'), preview: q('preview'),
+      // saved: { path, tabs, live } quando não tem o foco; changed: escreveu-se nele antes de ganhar o foco;
+      // stale: a nota dele mudou entretanto (é lida de novo quando ganhar o foco)
+      editor: null, saved: null, renderSeq: 0, renderTimer: 0, changed: false, stale: false
+    };
+  }
+  const groups = [makeGroup(0), makeGroup(1)];
+  let G = groups[0];
+  let quietSwap = 0; // > 0 enquanto se passa de raspão pelo outro painel (ver withGroup)
   const cifraEls = { dialog: $('#cifraDialog'), form: $('#cifraForm'), title: $('#cifraTitle'), body: $('#cifraBody'), error: $('#cifraError'), ok: $('#cifraOk'), cancel: $('#cifraCancel') };
 
   // Configuração que vale em todos os dispositivos (no servidor; aqui fica uma cópia para sem ligação)
@@ -169,8 +202,15 @@
 
   function setStatus(text, kind = '') {
     if (!kind && text && els.body.classList.contains('offline')) { text = t('app.estado.semLigacao'); kind = 'error'; }
+    groupStatus(G, text, kind);
+    if (quietSwap) return; // (só de passagem por outro painel: a barra de baixo é a do que tem o foco)
     els.status.textContent = text;
     els.status.className = 'status' + (kind ? ' ' + kind : '');
+  }
+  // O estado da gravação no cabeçalho de um painel
+  function groupStatus(g, text, kind = '') {
+    g.status.textContent = text;
+    g.status.className = 'pane-status' + (kind ? ' ' + kind : '');
   }
 
   const DATA_CURTA = { day: 'numeric', month: 'short', year: 'numeric' };
@@ -427,84 +467,96 @@
     const menu = slashShown() && els.slashMenu.classList.contains('docked') ? els.slashMenu.offsetHeight : 0;
     return bar || menu || kbBelow ? { bottom: kbBelow + bar + menu + 8 } : null;
   };
-  let mediaTarget = null; // o editor que pediu um ficheiro pelo menu (a nota ao lado também o tem)
-  const editor = MarktonEditor.create({
-    parent: $('#editorHost'),
-    placeholder: t('app.docs.placeholderEditor'),
-    lineNumbers: !window.matchMedia('(max-width: 639px)').matches,
-    onChange() { markDirty(); scheduleRender(); updateStats(); viewsTyped(); },
-    onSelection() { scheduleFormatBar(); },
-    scrollMargins: editorMargins,
-    slash: { enabled: slashOn, onChange: (ctx) => slashUpdate(editor, ctx), onKey: (key) => slashKey(key) },
-    onScroll() { scheduleFormatBar(); slashPlace(); if (Date.now() - syncLock > 60) requestAnimationFrame(syncPreview); },
-    onFiles(files) { return handleFiles(files, { fromEditor: true }); },
-    live: {
-      externalImages: () => config.imagens,
-      renderBlock: (src) => renderer.renderFragment(src, { path: state.path }),
-      viewGen: () => views.gen,
-      onOpenWiki: (target) => followWiki(target),
-      onOpenTag: (tag) => showTag(tag),
-      onOpenLink: (href) => {
-        if (/^https?:\/\//i.test(href)) window.open(href, '_blank', 'noopener');
-        else if (href.startsWith('#')) location.hash = href;
-      }
-    },
-    tagNames: () => allTags().map((t) => t.name),
-    propKeys: () => propKeys(),
-    propValues: (key) => propValues(key),
-    // Títulos de uma nota, para [[Nota#…]] ('' = esta nota)
-    async headingNames(base) {
-      let text = '';
-      if (!base.trim()) text = editor.getValue();
-      else {
-        const d = findDoc(base);
-        if (!d) return [];
-        try { text = d.path === state.path ? editor.getValue() : (await loadEmbed(d.path)).content; } catch { return []; }
-      }
-      return [...new Set(MarktonMarkdown.headingsOf(text).map((h) => h.text).filter(Boolean))];
-    },
-    docNames() {
-      // Nome curto quando é único, caminho completo quando há repetidos
-      const count = new Map();
-      for (const d of state.docs) count.set(d.name.toLowerCase(), (count.get(d.name.toLowerCase()) || 0) + 1);
-      // (o caminho é dentro do espaço: as ligações não saem dele)
-      return state.docs.filter((d) => d.path !== state.path).map((d) => (count.get(d.name.toLowerCase()) > 1 ? ESP.rel(d.path, state.space) : d.name));
-    },
-    keys: [
-      { key: 'Mod-s', run: () => saveNow() },
-      // Voltar / avançar entre documentos (no Mac, Alt+← move por palavras: aí Ctrl+- e Ctrl+Shift+-, como no VS Code)
-      { key: 'Alt-ArrowLeft', mac: 'Ctrl--', run: () => navBack() },
-      { key: 'Alt-ArrowRight', mac: 'Ctrl-Shift--', run: () => navForward() },
-      { key: 'Mod-Shift-l', run: () => toggleLive() },
-      { key: 'Mod-b', run: () => FORMATS.bold() },
-      { key: 'Mod-i', run: () => FORMATS.italic() },
-      { key: 'Mod-k', run: () => FORMATS.link() },
-      { key: 'Mod-Shift-x', run: () => FORMATS.strike() }
-    ]
-  });
-  window.matchMedia('(max-width: 639px)').addEventListener('change', (e) => editor.setLineNumbers(!e.matches));
+  let mediaTarget = null; // o editor que pediu um ficheiro pelo menu
+  const narrowLines = window.matchMedia('(max-width: 639px)');
+  // O editor de um painel (cada painel tem o seu; o `editor` é o do painel com o foco). As funções que ele chama
+  // trabalham no painel com o foco: o que se escreve num painel dá-lhe o foco antes (ver activateGroup)
+  function createEditor(g) {
+    let ed = null;
+    ed = MarktonEditor.create({
+      parent: g.editorHost,
+      placeholder: t('app.docs.placeholderEditor'),
+      lineNumbers: !narrowLines.matches,
+      onChange() {
+        if (ed !== editor) { g.changed = true; return; } // (fica por tratar até ele ganhar o foco)
+        markDirty(); scheduleRender(); updateStats(); viewsTyped();
+      },
+      onSelection() { if (ed === editor) scheduleFormatBar(); },
+      scrollMargins: editorMargins,
+      slash: { enabled: slashOn, onChange: (ctx) => slashUpdate(ed, ctx), onKey: (key) => slashKey(key) },
+      onScroll() { if (ed !== editor) return; scheduleFormatBar(); slashPlace(); if (Date.now() - syncLock > 60) requestAnimationFrame(syncPreview); },
+      onFiles(files) { activateGroup(g); return handleFiles(files, { fromEditor: true }); },
+      live: {
+        externalImages: () => config.imagens,
+        renderBlock: (src) => renderer.renderFragment(src, { path: pathOf(g) }),
+        viewGen: () => views.gen,
+        onOpenWiki: (target) => followWiki(target),
+        onOpenTag: (tag) => showTag(tag),
+        onOpenLink: (href) => {
+          if (/^https?:\/\//i.test(href)) window.open(href, '_blank', 'noopener');
+          else if (href.startsWith('#')) location.hash = href;
+        }
+      },
+      tagNames: () => allTags().map((t) => t.name),
+      propKeys: () => propKeys(),
+      propValues: (key) => propValues(key),
+      // Títulos de uma nota, para [[Nota#…]] ('' = esta nota)
+      async headingNames(base) {
+        let text = '';
+        if (!base.trim()) text = ed.getValue();
+        else {
+          const d = findDoc(base);
+          if (!d) return [];
+          try { text = d.path === pathOf(g) ? ed.getValue() : (await loadEmbed(d.path)).content; } catch { return []; }
+        }
+        return [...new Set(MarktonMarkdown.headingsOf(text).map((h) => h.text).filter(Boolean))];
+      },
+      docNames() {
+        // Nome curto quando é único, caminho completo quando há repetidos
+        const count = new Map();
+        for (const d of state.docs) count.set(d.name.toLowerCase(), (count.get(d.name.toLowerCase()) || 0) + 1);
+        // (o caminho é dentro do espaço: as ligações não saem dele)
+        return state.docs.filter((d) => d.path !== state.path).map((d) => (count.get(d.name.toLowerCase()) > 1 ? ESP.rel(d.path, state.space) : d.name));
+      },
+      keys: [
+        { key: 'Mod-s', run: () => saveNow() },
+        // Voltar / avançar entre documentos (no Mac, Alt+← move por palavras: aí Ctrl+- e Ctrl+Shift+-, como no VS Code)
+        { key: 'Alt-ArrowLeft', mac: 'Ctrl--', run: () => navBack() },
+        { key: 'Alt-ArrowRight', mac: 'Ctrl-Shift--', run: () => navForward() },
+        { key: 'Mod-Shift-l', run: () => toggleLive() },
+        { key: 'Mod-b', run: () => FORMATS.bold() },
+        { key: 'Mod-i', run: () => FORMATS.italic() },
+        { key: 'Mod-k', run: () => FORMATS.link() },
+        { key: 'Mod-Shift-x', run: () => FORMATS.strike() }
+      ]
+    });
+    return ed;
+  }
+  let editor = (groups[0].editor = createEditor(groups[0]));
+  narrowLines.addEventListener('change', (e) => groups.forEach((g) => g.editor && g.editor.setLineNumbers(!e.matches)));
 
   /* ---------- Renderização ---------- */
 
-  let renderSeq = 0;
-  async function render() {
-    const seq = ++renderSeq;
-    const text = editor.getValue();
-    if (!state.path) {
-      els.preview.replaceChildren(el('div', { class: 'empty-state' }, el('h2', { text: t('app.docs.semDocumento') }), el('p', { text: t('app.docs.semDocumentoDica') })));
-      renderOutline();
+  // A pré-visualização de um painel (por omissão, a do que tem o foco; o índice do «Sobre a nota» é só desse)
+  async function render(g = G) {
+    const seq = ++g.renderSeq;
+    const text = g.editor.getValue();
+    const path = pathOf(g);
+    const done = () => { if (g === G && !quietSwap) { renderOutline(); tapHint.update(); } };
+    if (!path) {
+      g.preview.replaceChildren(el('div', { class: 'empty-state' }, el('h2', { text: t('app.docs.semDocumento') }), el('p', { text: t('app.docs.semDocumentoDica') })));
+      done();
       return;
     }
     if (!text.trim()) {
-      els.preview.replaceChildren(el('p', { class: 'empty', text: t('app.docs.vazio') }));
-      renderOutline();
+      g.preview.replaceChildren(el('p', { class: 'empty', text: t('app.docs.vazio') }));
+      done();
       return;
     }
-    const frag = await renderer.renderFragment(text, { path: state.path });
-    if (seq !== renderSeq) return;
-    patchKeepingFrames(els.preview, [...frag.childNodes]);
-    renderOutline();
-    tapHint.update();
+    const frag = await renderer.renderFragment(text, { path });
+    if (seq !== g.renderSeq) return;
+    patchKeepingFrames(g.preview, [...frag.childNodes]);
+    done();
   }
 
   // Substitui o conteúdo, mas os blocos com PDF (iframe) iguais aos de antes ficam no lugar, sem recarregar
@@ -534,8 +586,9 @@
     }
   }
   function scheduleRender(delay = 140) {
-    clearTimeout(state.renderTimer);
-    state.renderTimer = setTimeout(render, delay);
+    const g = G;
+    clearTimeout(g.renderTimer);
+    g.renderTimer = setTimeout(() => render(g), delay);
   }
 
   /* ---------- Índice e referências ---------- */
@@ -574,7 +627,7 @@
   async function goToAnchor(anchor) {
     const line = MarktonMarkdown.findHeading(editor.getValue(), anchor);
     if (line < 0) { toast(t('app.navegacao.semTitulo', { titulo: anchor }), 'error'); return; }
-    clearTimeout(state.renderTimer);
+    clearTimeout(G.renderTimer);
     await render();
     const i = headings.findIndex((h) => Number(h.dataset.line) === line);
     if (i >= 0) goToHeading(i);
@@ -627,7 +680,7 @@
     for (const m of list) {
       const tb = tabOf(m.path);
       // Com alterações por gravar nesse documento, ligar por cima perdia-as
-      if ((tb && tb.dirty) || (side.path === m.path && side.dirty)) { toast(t('app.docs.porGravarTentaDepois', { nome: m.name }), 'error'); continue; }
+      if (tb && tb.dirty) { toast(t('app.docs.porGravarTentaDepois', { nome: m.name }), 'error'); continue; }
       try {
         const res = await api('POST', docUrl(p) + '/mencoes', { em: m.path, baseUpdated: m.updated });
         if (!res.count) continue;
@@ -636,7 +689,7 @@
         touchListEntry(m.path, res.updated);
         embedCache.delete(m.path);
         if (tb) { tb.snap = null; tb.updated = res.updated; } // volta a ser lido ao mudar para ele
-        if (side.path === m.path) reloadSide();
+        refreshOther(m.path);
       } catch (e) {
         toast(e.status === 409 ? t('app.docs.mudouEntretanto', { nome: m.name }) : e.message, 'error');
       }
@@ -1304,8 +1357,9 @@
       state.tabs = state.tabs.filter((t) => t.path === state.path || exists.has(t.path));
       renderTabs();
     }
+    dropOtherTabs((x) => !exists.has(x));
     syncCipherFlags();
-    syncSide();
+    syncOther();
     if (sig !== state.listSig) {
       state.listSig = sig;
       renderList();
@@ -1535,6 +1589,8 @@
     if (p === state.path) return;
     if (!state.docs.some((d) => d.path === p)) await loadList().catch(() => {});
     if (!state.docs.some((d) => d.path === p)) { toast(t('app.navegacao.jaNaoExiste', { nome: nameOf(st.path) })); return; }
+    // (aberta no outro painel: o foco passa para lá)
+    if (otherTabs().some((x) => x.path === p)) activateGroup(otherGroup());
     await openDoc(p, { preview: true, replace: true });
   });
   $('#navBack').addEventListener('click', navBack);
@@ -1547,7 +1603,8 @@
   // são sempre os do separador ativo; os dos outros ficam no registo (ver stashActive).
   // `snap` é null enquanto o separador ainda não foi carregado (separadores repostos ao arrancar).
   const newTab = (p) => ({ path: p, preview: false, snap: null, previewTop: 0, updated: 0, lastSaved: '', dirty: false, conflict: false, titleLinked: false, keepVersion: false, cifrada: false, locked: false, cipherNotice: null });
-  const tabOf = (p) => (p ? state.tabs.find((t) => t.path === p) || null : null);
+  // O registo de um documento aberto, no painel com o foco ou no outro (cada documento está num só)
+  const tabOf = (p) => (p ? state.tabs.find((t) => t.path === p) || otherTabs().find((t) => t.path === p) || null : null);
   let openSeq = 0;
 
   function stashActive() {
@@ -1567,7 +1624,6 @@
 
   // Comum a abrir e a mudar de separador
   function afterOpen(p, { replace = false } = {}) {
-    sideClash();
     setTitle(p);
     navRecord(p, { replace });
     store.set('markton:ultimo', p);
@@ -1628,6 +1684,8 @@
       await flushSave();
       swapSpace(sp, { address: false });
     }
+    // Cada documento está num painel só: aberto no outro, passa para este
+    if (otherTabs().some((x) => x.path === p)) await takeFromOther(p);
     const seq = ++openSeq;
     if (preview && !previewTabs()) { preview = false; pin = true; }
     const cached = tabOf(p);
@@ -1777,7 +1835,7 @@
     const hit = Boolean(state.path) && gone(state.path);
     const before = activeIdx < 0 ? 0 : state.tabs.slice(0, activeIdx).filter((t) => !gone(t.path)).length;
     state.tabs = state.tabs.filter((t) => !gone(t.path));
-    if (side.path && gone(side.path)) { side.dirty = false; closeSide(); }
+    dropOtherTabs(gone);
     if (hit) {
       clearTimeout(state.saveTimer);
       clearTimeout(state.retryTimer);
@@ -1801,6 +1859,8 @@
       state.tabs = state.tabs.filter((t) => t !== next);
     }
     void fallback; // sem separadores: página de início
+    // (com dois painéis, o que ficou sem separadores fecha-se e fica o outro)
+    if (isSplit()) { await closeGroup(G); return; }
     showEmpty();
   }
 
@@ -1814,11 +1874,7 @@
     for (const t of state.tabs) t.path = map(t.path);
     mapStoredTabs(map);
     store.set('markton:recentes', (store.get('markton:recentes') || []).map(map));
-    if (side.path && map(side.path) !== side.path) {
-      side.path = map(side.path);
-      $('#sideName').textContent = nameOf(side.path);
-      saveSideState();
-    }
+    renameOtherTabs(map);
     if (state.path) state.path = map(state.path);
     // a chave de uma nota cifrada aberta acompanha o nome novo
     for (const [k, v] of [...vault]) { const nk = map(k); if (nk !== k) { vault.delete(k); vault.set(nk, v); } }
@@ -1884,7 +1940,7 @@
       return el('div', { class: 'doctab' + (active ? ' active' : '') + (tb.preview ? ' preview' : ''), 'data-path': tb.path, draggable: 'true' },
         el('button', {
           class: 'doctab-btn', role: 'tab', 'aria-selected': String(active), tabindex: active ? '0' : '-1',
-          'aria-controls': 'workspace', title: tb.preview ? t('app.separadores.preVisualizacao', { caminho: where }) : where
+          'aria-controls': G.workspace.id, title: tb.preview ? t('app.separadores.preVisualizacao', { caminho: where }) : where
         }, isCifrada(tb.path) ? el('span', { class: 'lock-mark' + (vault.has(tb.path) ? ' open' : ''), title: vault.has(tb.path) ? t('app.cifradas.abertaNesteSeparador') : t('app.cifradas.notaCifrada') }, icon(vault.has(tb.path) ? 'i-unlock' : 'i-lock')) : null,
         el('span', { class: 'doctab-name', text: name }), folder ? el('span', { class: 'doctab-folder', text: nameOf(folder) }) : null),
         el('button', { class: 'doctab-close', tabindex: '-1', 'aria-label': t('app.separadores.fecharNome', { nome: name }), title: t('app.separadores.fecharAtalho') }, icon('i-x')));
@@ -1897,6 +1953,8 @@
       else if (a.offsetLeft + a.offsetWidth > l.scrollLeft + l.clientWidth) l.scrollLeft = a.offsetLeft + a.offsetWidth - l.clientWidth;
       if (hadFocus) a.querySelector('.doctab-btn').focus();
     }
+    // Os do painel da direita guardam-se com a disposição dos painéis (ver saveLayout)
+    if (G !== groups[0]) { saveLayout(); return; }
     // Cada espaço tem os seus separadores. `active` é o último que esteve à vista (numa página, fica o que era)
     const was = store.get(tabsKey());
     const active = state.path || (was && typeof was.active === 'string' && tabOf(was.active) ? was.active : null);
@@ -1954,6 +2012,12 @@
   // Troca o espaço e os separadores (os do espaço de onde se sai já estão guardados: ver renderTabs). Não abre nada:
   // quem chama abre a seguir uma nota ou uma página. Devolve os separadores do espaço novo ({ tabs, active }).
   function swapSpace(space, { next = readTabs(space), address = true } = {}) {
+    // (os dois painéis são do espaço de onde se sai: os separadores da direita juntam-se aos da esquerda, que ficam
+    // guardados nesse espaço)
+    if (isSplit()) {
+      if (G !== groups[0]) activateGroup(groups[0]);
+      discardGroup(groups[1], { merge: true });
+    }
     openSeq++;
     clearTimeout(state.saveTimer);
     clearTimeout(state.retryTimer);
@@ -1965,7 +2029,6 @@
       editor.setEditable(false);
       syncCipherUi();
     }
-    if (side.path && !ESP.inSpace(side.path, space, state.spaces)) closeSide();
     state.space = space;
     state.tabs = next.tabs;
     spaceChanged({ address });
@@ -2453,6 +2516,7 @@
     const content = editor.getValue();
     const enc = state.cifrada;
     const base = state.updated;
+    const keep = state.keepVersion;
     // A nota cifrada bloqueou (ou ficou sem chave) enquanto o pedido ia a caminho? Então o texto já saiu deste
     // separador e não volta: o que a resposta trouxer não repõe texto simples em memória, nem marca nada por gravar
     const sealed = () => enc && (!vault.has(p) || (state.path === p ? state.locked : Boolean(tabOf(p) && tabOf(p).locked)));
@@ -2476,8 +2540,9 @@
         body = await CIF.encryptWith(k, content, { path: p, counter });
         store.set(DRAFT_PREFIX + p, { content: body, base, cifrada: true });
       }
-      const res = await api('PUT', docUrl(p), { content: body, baseUpdated: base, force, guardarVersao: state.keepVersion || undefined });
-      state.keepVersion = false;
+      const res = await api('PUT', docUrl(p), { content: body, baseUpdated: base, force, guardarVersao: keep || undefined });
+      if (state.path === p) state.keepVersion = false;
+      else if (tabOf(p)) tabOf(p).keepVersion = false;
       if (enc) {
         noteCounter(p, counter);
         counterTries.delete(p);
@@ -2511,7 +2576,7 @@
         }
         showConflict(false);
       } else {
-        // Entretanto mudou-se de separador: atualizar o registo desse documento
+        // Entretanto mudou-se de separador (ou de painel): atualizar o registo desse documento
         const t = tabOf(p);
         if (t) {
           t.updated = res.updated;
@@ -2519,6 +2584,7 @@
           t.dirty = t.snap ? t.snap.state.doc.toString() !== content : false;
           if (!t.dirty) store.del(DRAFT_PREFIX + p);
           markTabs();
+          if (shownInOther(p)) { groupStatus(otherGroup(), t.dirty ? t('app.estado.porGuardar') : savedLabel(), t.dirty ? 'dirty' : ''); if (t.dirty) otherGroup().flush = true; }
         }
       }
       // (as etiquetas e as propriedades de uma nota cifrada não entram na lista)
@@ -2541,7 +2607,7 @@
         else if (!sealed()) {
           counterTries.delete(p);
           if (state.path === p) showConflict(true);
-          else if (tabOf(p)) { tabOf(p).conflict = true; markTabs(); }
+          else if (tabOf(p)) { tabOf(p).conflict = true; markTabs(); otherConflict(p); }
         }
       } else if (e.status === 409 && e.data && typeof e.data.cifrada === 'boolean') {
         // A nota foi cifrada, decifrada ou mudou de frase-passe noutro sítio: o que este separador tinha já não serve
@@ -2550,10 +2616,11 @@
         // A nota bloqueou entretanto e a gravação falhou: fica o rascunho cifrado, que se recupera ao voltar a abri-la
       } else if (e.status === 409) {
         if (here) showConflict(true);
-        else if (tabOf(p)) { tabOf(p).conflict = true; markTabs(); }
+        else if (tabOf(p)) { tabOf(p).conflict = true; markTabs(); otherConflict(p); }
       } else if (!here) {
         // Outro separador: fica o rascunho local; volta a tentar quando se voltar a ele
         if (tabOf(p)) { tabOf(p).dirty = true; markTabs(); }
+        if (shownInOther(p)) groupStatus(otherGroup(), t('app.estado.semLigacaoGuardado'), 'error');
       } else if (e.status === 413) {
         // Não adianta tentar de novo: fica guardado neste dispositivo até o documento diminuir
         setStatus(t('app.estado.demasiadoGrande'), 'error');
@@ -2567,7 +2634,16 @@
     } finally {
       state.saving = false;
       if (state.savePending) { state.savePending = false; if (state.dirty && !state.conflict) saveNow(); }
+      // (o painel sem o foco ficou com alterações por gravar enquanto esta gravação ia a caminho)
+      if (!state.saving) flushOther();
     }
+  }
+
+  // Conflito na nota do painel sem o foco: vê-se já lá (e resolve-se quando ele ganhar o foco)
+  function otherConflict(p) {
+    if (!shownInOther(p)) return;
+    otherGroup().conflict.hidden = false;
+    groupStatus(otherGroup(), t('app.estado.conflito'), 'error');
   }
 
   // Sincronização com outros dispositivos: ao ganhar foco e a cada 20 s com a app visível
@@ -2726,7 +2802,8 @@
     noticeEls.btn.textContent = btn;
     noticeEls.btn.hidden = false;
   }
-  noticeEls.btn.addEventListener('click', async () => {
+  // (os botões dos dois painéis: o clique deu antes o foco ao painel do botão)
+  for (const g of groups) g.notice.btn.addEventListener('click', async () => {
     const n = state.cipherNotice;
     if (!n || !state.path) return;
     if (n.kind === 'texto') {
@@ -2750,7 +2827,7 @@
   function isCifrada(p) {
     if (!p) return false;
     if (p === state.path && state.cifrada) return true;
-    const t = state.tabs.find((x) => x.path === p);
+    const t = tabOf(p);
     if (t && t.cifrada) return true;
     const d = state.docs.find((x) => x.path === p);
     return Boolean(d && d.cifrada);
@@ -2761,13 +2838,14 @@
     return !isCifrada(p);
   }
   function pruneVault() {
-    for (const p of [...vault.keys()]) if (!state.tabs.some((t) => t.path === p)) vault.delete(p);
+    for (const p of [...vault.keys()]) if (p !== movingPath && !tabOf(p)) vault.delete(p);
   }
   // A lista diz que notas estão cifradas. Um separador de fundo que ficou para trás (a nota foi cifrada ou decifrada
   // noutro sítio) larga o que tinha e volta a ser lido quando se mudar para ele; o da nota à vista confirma no servidor
   function syncCipherFlags() {
     let changed = false;
-    for (const t of state.tabs) {
+    const og = isSplit() ? otherGroup() : null;
+    for (const t of [...state.tabs, ...otherTabs()]) {
       const d = state.docs.find((x) => x.path === t.path);
       if (!d || d.pending) continue;
       const enc = Boolean(d.cifrada);
@@ -2775,9 +2853,11 @@
       if (enc === Boolean(t.cifrada)) continue;
       vault.delete(t.path);
       Object.assign(t, { cifrada: enc, locked: enc, snap: null });
+      // a nota à vista no outro painel: o texto sai já de lá, e ela é lida de novo quando ele ganhar o foco
+      if (og && og.saved.path === t.path) blankGroup(og);
       changed = true;
     }
-    if (changed) renderTabs();
+    if (changed) { renderTabs(); if (og) withGroup(og, renderTabs); }
   }
 
   // O que se vê de uma nota cifrada: o ⋯ (cifrar / bloquear, mudar a frase-passe e decifrar) e o pedido da frase-passe
@@ -2787,6 +2867,7 @@
     editor.setPrivate(state.cifrada);
     els.body.classList.toggle('note-cifrada', state.cifrada);
     els.body.classList.toggle('note-locked', state.locked);
+    G.root.classList.toggle('note-locked', state.locked);
     lockEls.pane.hidden = !state.locked;
     tapHint.update();
     if (!state.locked) { lockEls.input.value = ''; lockEls.error.hidden = true; }
@@ -2807,7 +2888,7 @@
     lockEls.error.hidden = !message;
     lockEls.force.hidden = !(v1Held && v1Held.path === state.path && message === V1_REFUSED);
     // (num ecrã de toque, o foco abria logo o teclado por cima do pedido)
-    if (!coarse.matches && !document.querySelector('dialog[open]')) lockEls.input.focus({ preventScroll: true });
+    if (!coarse.matches && !quietSwap && !document.querySelector('dialog[open]')) lockEls.input.focus({ preventScroll: true });
   }
 
   // Rascunho de uma nota cifrada: o ficheiro cifrado (nunca o texto), escrito pouco depois de cada alteração e
@@ -2857,7 +2938,9 @@
     v1Held = null;
     if (!vault.size && !(state.cifrada && !state.locked)) return;
     vault.clear();
-    for (const t of state.tabs) if (t.cifrada && t.path !== state.path) Object.assign(t, { snap: null, locked: true, lastSaved: '', dirty: false });
+    for (const t of [...state.tabs, ...otherTabs()]) if (t.cifrada && t.path !== state.path) Object.assign(t, { snap: null, locked: true, lastSaved: '', dirty: false });
+    // (a do outro painel também sai já da vista)
+    if (isSplit() && isCifrada(otherGroup().saved.path)) blankGroup(otherGroup());
     // (uma frase-passe a meio de ser escrita num diálogo também não fica)
     if (!cifraEls.ok.disabled) cifraEls.body.querySelectorAll('input').forEach((i) => { i.value = ''; });
     if (state.path && state.cifrada && !state.locked) lockActive(message);
@@ -2946,7 +3029,7 @@
   }
 
   // «Abrir mesmo assim»: o ficheiro da versão 1 que foi recusado abre (só neste separador, e com o aviso forte)
-  lockEls.force.addEventListener('click', async () => {
+  for (const g of groups) g.lock.force.addEventListener('click', async () => {
     const held = v1Held;
     const p = state.path;
     if (!held || held.path !== p || !state.locked) return;
@@ -2958,7 +3041,7 @@
   });
   // Desbloquear: a frase-passe dá a chave, que fica só na memória deste separador
   let unlocking = false;
-  lockEls.form.addEventListener('submit', async (e) => {
+  for (const g of groups) g.lock.form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const p = state.path;
     const pass = lockEls.input.value;
@@ -4280,7 +4363,7 @@
       editor.goToLine(line, { focus: wide.matches && (view === 'write' || liveOn()) });
     }
     if (view !== 'write' && !liveOn()) {
-      clearTimeout(state.renderTimer);
+      clearTimeout(G.renderTimer);
       await render();
       if (state.path !== t.path) return;
       // A n-ésima tarefa da nota é a n-ésima caixa da pré-visualização; se não bater certo, o bloco dessa linha
@@ -4302,7 +4385,7 @@
   async function completeLocal(t, done) {
     const p = t.path;
     if (isCifrada(p)) throw new Error(I18N.t('app.vistas.tarefaCifrada', { nome: t.name }));
-    if (side.path === p) throw new Error(I18N.t('app.vistas.tarefaAberta', { nome: t.name }));
+    if (shownInOther(p)) throw new Error(I18N.t('app.vistas.tarefaAberta', { nome: t.name }));
     const cur = await localContent(p, await offlineCache());
     if (!cur) throw new Error(I18N.t('app.vistas.tarefaNaoGuardada', { nome: t.name }));
     const r = MarktonTarefas.setDone(cur.content, { line: t.line, text: t.text, done });
@@ -4339,14 +4422,14 @@
       embedCache.delete(path);
       if (tab) { tab.snap = null; tab.updated = updated; }
       touchListEntry(path, updated);
-      if (side.path === path) reloadSide();
+      refreshOther(path);
     };
     if (box) box.disabled = true;
     try {
       // Com alterações por enviar nessa nota, marcar no servidor deixava-as em conflito: junta-se a elas
       if (isPending(p) || store.get(DRAFT_PREFIX + p) || (tab && (tab.dirty || tab.conflict))) await completeLocal(t, done);
       else {
-        if (side.path === p && (side.dirty || side.saving)) { fail(I18N.t('app.vistas.tarefaPorGravar', { nome: t.name })); return; }
+        if (shownInOther(p) && state.saving) { fail(I18N.t('app.vistas.tarefaPorGravar', { nome: t.name })); return; }
         let res = null;
         try {
           res = await api('POST', '/api/tarefas/concluir', { path: p, line: t.line, text: t.text, done });
@@ -4397,7 +4480,8 @@
     views.timer = setTimeout(() => {
       views.gen++;
       if (state.path && hasView(editor.getValue())) { editor.refreshLive(); scheduleRender(0); }
-      if (side.path && hasView(sideText())) { if (side.mode === 'read') renderSide(); else if (side.editor) side.editor.refreshLive(); }
+      const og = isSplit() ? otherGroup() : null;
+      if (og && og.saved.path && hasView(og.editor.getValue())) { og.editor.refreshLive(); render(og); }
     }, 60);
   }
   // No texto formatado, a vista de uma nota também mostra o que se escreve nessa nota (ex.: mudar uma propriedade)
@@ -4411,7 +4495,8 @@
     // (as notas cifradas ficam fora das vistas: nem a que estiver aberta entra)
     const open = new Map();
     if (state.path && !state.cifrada) open.set(state.path, editor.getValue());
-    if (side.path && side.path !== state.path) open.set(side.path, sideText());
+    const op = otherPath();
+    if (op && !isCifrada(op)) open.set(op, otherGroup().editor.getValue());
     return state.docs.filter((d) => !isTemplate(d.path) && !d.cifrada).map((d) => {
       const meta = open.has(d.path) ? noteMeta(open.get(d.path)) : d;
       return { path: d.path, name: d.name, folder: d.folder, updated: d.updated, tags: meta.tags || [], props: meta.props || {} };
@@ -5480,7 +5565,8 @@
     return [
       settingsSection(t('app.definicoes.copiaDeTudo'),
         secRow('backup-zip', {}, el('button', { class: 'btn', onclick: downloadBackup }, icon('i-download'), t('app.definicoes.descarregarZip'))),
-        secRow('restaurar', {}, el('button', { class: 'btn', id: 'restoreBtn', onclick: () => $('#restoreInput').click() }, icon('i-upload'), t('app.definicoes.reporZip')))),
+        secRow('restaurar', {}, el('button', { class: 'btn', id: 'restoreBtn', onclick: () => $('#restoreInput').click() }, icon('i-upload'), t('app.definicoes.reporZip'))),
+        secRow('restaurar-git', {}, el('button', { class: 'btn', id: 'restoreGitBtn', onclick: openRestoreGit }, icon('i-cloud'), t('app.definicoes.reporGit')))),
       await backupGitSection(),
       settingsSection(t('app.definicoes.importar'),
         secRow('importar', {},
@@ -6000,6 +6086,43 @@ ${clone.innerHTML}
     showRestoreSummary(sum);
   }
 
+  // Repor a partir de um repositório git de backup: o configurado no servidor, ou outro (o de outra instância) com um
+  // token escrito agora, que só serve para esta reposição (o servidor não o guarda). O resto é igual ao do .zip.
+  async function openRestoreGit() {
+    let b = null;
+    try { b = await api('GET', '/api/backup/git'); } catch { b = null; }
+    const configured = Boolean(b && b.enabled);
+    const url = el('input', { id: 'restoreGitUrl', class: 'sp-input', type: 'url', autocomplete: 'off', spellcheck: 'false', maxlength: '2000', placeholder: 'https://github.com/…/….git' });
+    const token = el('input', { id: 'restoreGitToken', class: 'sp-input', type: 'password', autocomplete: 'off', maxlength: '1000' });
+    const field = (label, input, hint) => el('label', { class: 'sp-field' }, el('span', { class: 'sp-label', text: label }), input, hint ? el('span', { class: 'sp-note', text: hint }) : null);
+    const read = el('button', { class: 'btn primary', id: 'restoreGitRead', type: 'submit' }, t('app.restauroGit.ler'));
+    const form = el('form', { class: 'share', id: 'restoreGitForm', onsubmit: async (e) => {
+      e.preventDefault();
+      const body = url.value.trim() ? { url: url.value.trim(), token: token.value } : {};
+      if (!body.url && !configured) { toast(t('app.restauroGit.semUrl'), 'error'); url.focus(); return; }
+      read.disabled = true;
+      read.textContent = t('app.restauroGit.aLer');
+      let sum;
+      try {
+        sum = await api('POST', '/api/restauro/git', body);
+      } catch (err) {
+        read.disabled = false;
+        read.textContent = t('app.restauroGit.ler');
+        toast(err.message, 'error');
+        return;
+      } finally {
+        token.value = '';
+      }
+      showRestoreSummary(sum);
+    } },
+    el('p', { class: 'share-intro', text: configured ? t('app.restauroGit.configurado', { repo: b.repo }) : t('app.restauroGit.semConfigurado') }),
+    field(t('app.restauroGit.url'), url),
+    field(t('app.restauroGit.token'), token, t('app.restauroGit.tokenNota')),
+    el('div', { class: 'share-btns' }, el('button', { class: 'btn', type: 'button', onclick: closePanel }, t('comum.cancelar')), read));
+    openPanel(t('app.restauroGit.titulo'), form, 'narrow');
+    (configured ? read : url).focus();
+  }
+
   function showRestoreSummary(sum) {
     const line = (text) => el('li', { text });
     const items = [
@@ -6042,7 +6165,8 @@ ${clone.innerHTML}
     const panelBtns = el('div', { class: 'share-btns' },
       el('button', { class: 'btn', type: 'button', onclick: () => { cancel(); closePanel(); } }, t('comum.cancelar')), merge, replace);
     openPanel(t('app.restauro.titulo'), el('div', { class: 'share', id: 'restoreSummary' },
-      el('p', { class: 'share-intro', text: sum.antigo ? t('app.restauro.antigo') : t('app.restauro.de', { data: dateTimeFmt.format(new Date(sum.criado)), versao: sum.app || '?' }) }),
+      sum.commit ? el('p', { class: 'share-intro', id: 'restoreCommit', text: t('app.restauro.commit', { sha: sum.commit.sha, data: dateTimeFmt.format(new Date(sum.commit.data)) }) }) : null,
+      el('p', { class: 'share-intro', text: sum.antigo ? t(sum.commit ? 'app.restauro.antigoGit' : 'app.restauro.antigo') : t('app.restauro.de', { data: dateTimeFmt.format(new Date(sum.criado)), versao: sum.app || '?' }) }),
       el('ul', { class: 'restore-list' }, ...items.filter(Boolean)),
       el('p', { class: 'share-intro', text: t('app.restauro.modos') + (sum.antigo ? '' : ' ' + t('app.restauro.modoSubstituir')) }),
       panelBtns), 'narrow');
@@ -6164,10 +6288,16 @@ ${clone.innerHTML}
     pop.style.top = Math.round(top) + 'px';
     pop.style.left = Math.round(Math.max(8, left)) + 'px';
   }
-  editor.view.contentDOM.addEventListener('pointerdown', (e) => {
-    if (slash.ed === editor && slash.ctx && slash.ctx.botao) editor.slashClose(); // um menu da barra fecha-se ao tocar no texto
-    if (e.pointerType === 'mouse' && e.button === 0) { dragging = true; els.toolbar.hidden = true; }
-  });
+  // (cada painel tem o seu editor: o do segundo liga-se quando ele aparece, em enterSplit)
+  function bindEditor(ed) {
+    ed.view.contentDOM.addEventListener('pointerdown', (e) => {
+      if (slash.ed === ed && slash.ctx && slash.ctx.botao) ed.slashClose(); // um menu da barra fecha-se ao tocar no texto
+      if (e.pointerType === 'mouse' && e.button === 0) { dragging = true; els.toolbar.hidden = true; }
+    });
+    ed.view.contentDOM.addEventListener('focus', () => setTimeout(scheduleKeyboard, 250));
+    ed.view.contentDOM.addEventListener('blur', () => setTimeout(scheduleKeyboard, 50));
+  }
+  bindEditor(editor);
   document.addEventListener('pointerup', () => { if (dragging) { dragging = false; scheduleFormatBar(); } });
   window.addEventListener('resize', scheduleFormatBar);
   coarse.addEventListener('change', scheduleFormatBar);
@@ -6292,7 +6422,7 @@ ${clone.innerHTML}
   function runInsert(ed, cmd, { opcao, remove } = {}) {
     // A pasta da nota e as propriedades que as notas dela já usam: é com isso que se fazem os blocos prontos
     // (as propriedades de uma nota nova e as colunas de uma vista, que também mostra as subpastas)
-    const path = (ed === side.editor ? side.path : state.path) || '';
+    const path = state.path || '';
     const pasta = folderOf(path);
     const propsOf = (keep) => state.docs.filter(keep).map((d) => d.props);
     const ins = INS.inserir(cmd, {
@@ -6342,10 +6472,12 @@ ${clone.innerHTML}
 
   /* ---------- Vistas e interface ---------- */
 
-  function setView(view) {
-    if (view === 'split' && !wide.matches) view = 'write';
+  // (com dois painéis, cada um tem o seu modo, que não fica como o de sempre deste dispositivo)
+  function setView(view, { save = !isSplit() } = {}) {
+    if (view === 'split' && (!wide.matches || isSplit())) view = 'write';
     els.body.dataset.view = view;
-    store.set('markton:vista', view);
+    G.root.dataset.view = view;
+    if (save) store.set('markton:vista', view);
     if (view !== 'write') scheduleRender(0);
     applyLive();
     requestAnimationFrame(() => editor.refresh());
@@ -6363,7 +6495,7 @@ ${clone.innerHTML}
     live: { name: t('app.modos.formatado'), icon: 'i-pen', hint: t('app.modos.formatadoDica'), label: t('app.modos.formatadoTitulo') },
     read: { name: t('app.modos.ler'), icon: 'i-book', hint: t('app.modos.lerDica'), label: t('app.modos.lerTitulo') }
   };
-  const modeList = () => (wide.matches ? ['write', 'split', 'live', 'read'] : ['write', 'live', 'read']);
+  const modeList = () => (wide.matches && !isSplit() ? ['write', 'split', 'live', 'read'] : ['write', 'live', 'read']);
   function currentMode() {
     const view = els.body.dataset.view;
     return view === 'read' ? (state.live ? 'live' : 'read') : view;
@@ -6376,15 +6508,20 @@ ${clone.innerHTML}
     } else setView(mode);
     syncModeSeg();
   }
+  // (o seletor de cima e o do cabeçalho do painel com o foco; o do outro painel fica com o modo dele)
   function syncModeSeg() {
     const mode = currentMode();
     els.body.dataset.mode = mode;
-    document.querySelectorAll('.mode-seg button[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    for (const b of [...document.querySelectorAll('.bar .mode-seg button[data-mode]'), ...G.seg.querySelectorAll('button[data-mode]')]) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  }
+  // Os botões dos modos: os da barra do topo e os do cabeçalho de cada painel (o segundo pode não estar na página)
+  function modeButtons() {
+    return [...document.querySelectorAll('.bar .mode-seg button[data-mode]'), ...groups.flatMap((g) => [...g.seg.querySelectorAll('button[data-mode]')])];
   }
   // Os títulos dos botões levam o atalho: Ctrl+E passa ao modo seguinte, Ctrl+Shift+L entra e sai do Formatado
   function modeTitles() {
     const mod = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
-    document.querySelectorAll('.mode-seg button[data-mode]').forEach((b) => {
+    modeButtons().forEach((b) => {
       b.title = MODES[b.dataset.mode].label + (b.dataset.mode === 'live' ? ` (${mod}+Shift+L)` : '');
     });
   }
@@ -6399,12 +6536,13 @@ ${clone.innerHTML}
   function applyLive() {
     const on = liveOn();
     els.body.classList.toggle('live', on);
+    G.root.classList.toggle('live', on);
     editor.setLive(on);
     scheduleFormatBar();
     syncModeSeg();
     tapHint.update();
   }
-  function setLive(on, { save = true } = {}) {
+  function setLive(on, { save = !isSplit() } = {}) {
     state.live = on;
     if (save) store.set('markton:texto-formatado', on);
     applyLive();
@@ -6487,39 +6625,42 @@ ${clone.innerHTML}
   // (o texto de uma tarefa está num <label>: só conta se a caixa não se puder marcar, como no Ler)
   const tapTarget = (e) => e.target instanceof Element && els.preview.contains(e.target) && !e.target.closest(NOT_TEXT)
     && !e.target.closest('label')?.querySelector('input:not([disabled])');
-  els.previewPane.addEventListener('pointerdown', (e) => {
-    if (e.pointerType !== 'touch' || !e.isPrimary) { tap.down = null; return; }
-    tap.down = { x: e.clientX, y: e.clientY, t: e.timeStamp };
-  });
-  els.previewPane.addEventListener('pointercancel', () => { tap.down = null; tap.last = null; });
-  els.previewPane.addEventListener('pointerup', (e) => {
-    if (e.pointerType !== 'touch') return;
-    tap.touchAt = Date.now();
-    const d = tap.down;
-    tap.down = null;
-    // um toque é curto e não se arrasta; um toque longo é para selecionar texto
-    if (!d || !e.isPrimary || e.timeStamp - d.t > TAP.ms || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP.move || !tapTarget(e)) { tap.last = null; return; }
-    const prev = tap.last;
-    if (prev && e.timeStamp - prev.t <= TAP.ms && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= TAP.gap) {
-      tap.last = null;
-      if (window.getSelection()?.toString().trim() && !window.getSelection().isCollapsed && prev.sel) return; // havia texto selecionado: o toque é para o largar
-      window.getSelection()?.removeAllRanges();
-      if (editAt(e.clientX, e.clientY)) tap.eat = e.timeStamp;
-      return;
-    }
-    tap.last = { x: e.clientX, y: e.clientY, t: e.timeStamp, sel: Boolean(window.getSelection()?.toString().trim()) };
-  });
-  // O segundo toque não chega a ser um clique: o editor aparece por baixo do dedo, e o clique cairia nele
-  // (numa caixa de tarefa desenhada, marcava-a)
-  els.previewPane.addEventListener('touchend', (e) => {
-    if (tap.eat && e.timeStamp - tap.eat < 300) e.preventDefault();
-    tap.eat = 0;
-  });
-  els.previewPane.addEventListener('dblclick', (e) => {
-    if (Date.now() - tap.touchAt < 800) return; // já tratado pelo toque
-    if (!tapTarget(e)) return;
-    editAt(e.clientX, e.clientY, { selectWord: true });
-  });
+  // (as duas pré-visualizações: um toque dá antes o foco ao painel dele)
+  for (const pane of groups.map((g) => g.previewPane)) {
+    pane.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch' || !e.isPrimary) { tap.down = null; return; }
+      tap.down = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+    });
+    pane.addEventListener('pointercancel', () => { tap.down = null; tap.last = null; });
+    pane.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch') return;
+      tap.touchAt = Date.now();
+      const d = tap.down;
+      tap.down = null;
+      // um toque é curto e não se arrasta; um toque longo é para selecionar texto
+      if (!d || !e.isPrimary || e.timeStamp - d.t > TAP.ms || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP.move || !tapTarget(e)) { tap.last = null; return; }
+      const prev = tap.last;
+      if (prev && e.timeStamp - prev.t <= TAP.ms && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= TAP.gap) {
+        tap.last = null;
+        if (window.getSelection()?.toString().trim() && !window.getSelection().isCollapsed && prev.sel) return; // havia texto selecionado: o toque é para o largar
+        window.getSelection()?.removeAllRanges();
+        if (editAt(e.clientX, e.clientY)) tap.eat = e.timeStamp;
+        return;
+      }
+      tap.last = { x: e.clientX, y: e.clientY, t: e.timeStamp, sel: Boolean(window.getSelection()?.toString().trim()) };
+    });
+    // O segundo toque não chega a ser um clique: o editor aparece por baixo do dedo, e o clique cairia nele
+    // (numa caixa de tarefa desenhada, marcava-a)
+    pane.addEventListener('touchend', (e) => {
+      if (tap.eat && e.timeStamp - tap.eat < 300) e.preventDefault();
+      tap.eat = 0;
+    });
+    pane.addEventListener('dblclick', (e) => {
+      if (Date.now() - tap.touchAt < 800) return; // já tratado pelo toque
+      if (!tapTarget(e)) return;
+      editAt(e.clientX, e.clientY, { selectWord: true });
+    });
+  }
 
   // Dica discreta, uma vez por nota (e só até ser fechada ou usada): «Toca duas vezes para editar»
   const TAP_HINT_KEY = 'markton:dica-duplo-toque';
@@ -6536,8 +6677,8 @@ ${clone.innerHTML}
         this.el = el('div', { class: 'tap-hint', role: 'status' },
           el('span', { class: 'tap-hint-text' }),
           el('button', { class: 'tap-hint-close', 'aria-label': t('app.modos.fecharDica'), title: t('app.modos.naoMostrar'), onclick: () => this.done() }, icon('i-x')));
-        els.previewPane.append(this.el);
       }
+      if (this.el.parentNode !== els.previewPane) els.previewPane.append(this.el); // (no painel com o foco)
       this.el.querySelector('.tap-hint-text').textContent = t(coarse.matches ? 'app.modos.tocaDuas' : 'app.modos.duploClique');
       this.el.hidden = false;
       clearTimeout(this.timer);
@@ -6644,47 +6785,50 @@ ${clone.innerHTML}
   }
 
   // Divisória ajustável entre editor e pré-visualização (modo lado a lado)
-  const splitter = $('#splitter');
+  // (a divisória do painel com o foco: o «Ambos» só existe com um painel, que pode ser qualquer dos dois)
   const SPLIT_MIN = 20;
   const SPLIT_MAX = 80;
   function setSplit(pct, { save = true } = {}) {
     const v = Math.round(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, pct)) * 10) / 10;
     document.documentElement.style.setProperty('--split', v + '%');
-    splitter.setAttribute('aria-valuenow', String(Math.round(v)));
+    groups.forEach((g) => g.splitter.setAttribute('aria-valuenow', String(Math.round(v))));
     if (save) store.set('markton:divisao', v);
     editor.refresh();
   }
-  splitter.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    splitter.setPointerCapture(e.pointerId);
-    const rect = $('#workspace').getBoundingClientRect();
-    els.body.classList.add('resizing');
-    const move = (ev) => setSplit(((ev.clientX - rect.left) / rect.width) * 100, { save: false });
-    const end = (ev) => {
-      splitter.removeEventListener('pointermove', move);
-      splitter.removeEventListener('pointerup', end);
-      splitter.removeEventListener('pointercancel', end);
-      els.body.classList.remove('resizing');
-      setSplit(((ev.clientX - rect.left) / rect.width) * 100);
-      syncPreview();
-    };
-    splitter.addEventListener('pointermove', move);
-    splitter.addEventListener('pointerup', end);
-    splitter.addEventListener('pointercancel', end);
-  });
-  splitter.addEventListener('dblclick', () => setSplit(50));
-  splitter.addEventListener('keydown', (e) => {
-    const cur = Number(splitter.getAttribute('aria-valuenow')) || 50;
-    const step = e.shiftKey ? 10 : 2;
-    if (e.key === 'ArrowLeft') setSplit(cur - step);
-    else if (e.key === 'ArrowRight') setSplit(cur + step);
-    else if (e.key === 'Home') setSplit(SPLIT_MIN);
-    else if (e.key === 'End') setSplit(SPLIT_MAX);
-    else if (e.key === 'Enter') setSplit(50);
-    else return;
-    e.preventDefault();
-  });
+  for (const g of groups) {
+    const splitter = g.splitter;
+    splitter.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      splitter.setPointerCapture(e.pointerId);
+      const rect = g.workspace.getBoundingClientRect();
+      els.body.classList.add('resizing');
+      const move = (ev) => setSplit(((ev.clientX - rect.left) / rect.width) * 100, { save: false });
+      const end = (ev) => {
+        splitter.removeEventListener('pointermove', move);
+        splitter.removeEventListener('pointerup', end);
+        splitter.removeEventListener('pointercancel', end);
+        els.body.classList.remove('resizing');
+        setSplit(((ev.clientX - rect.left) / rect.width) * 100);
+        syncPreview();
+      };
+      splitter.addEventListener('pointermove', move);
+      splitter.addEventListener('pointerup', end);
+      splitter.addEventListener('pointercancel', end);
+    });
+    splitter.addEventListener('dblclick', () => setSplit(50));
+    splitter.addEventListener('keydown', (e) => {
+      const cur = Number(splitter.getAttribute('aria-valuenow')) || 50;
+      const step = e.shiftKey ? 10 : 2;
+      if (e.key === 'ArrowLeft') setSplit(cur - step);
+      else if (e.key === 'ArrowRight') setSplit(cur + step);
+      else if (e.key === 'Home') setSplit(SPLIT_MIN);
+      else if (e.key === 'End') setSplit(SPLIT_MAX);
+      else if (e.key === 'Enter') setSplit(50);
+      else return;
+      e.preventDefault();
+    });
+  }
 
   // Altura do teclado no ecrã (a barra de formatação fica por cima dele). Se o teclado se fechar com o cursor
   // ainda no texto (o «voltar» do Android), a barra sai com ele, e volta quando o teclado voltar a abrir. Sem
@@ -6726,8 +6870,6 @@ ${clone.innerHTML}
     visualViewport.addEventListener('resize', scheduleKeyboard);
     visualViewport.addEventListener('scroll', scheduleKeyboard);
   }
-  editor.view.contentDOM.addEventListener('focus', () => setTimeout(scheduleKeyboard, 250));
-  editor.view.contentDOM.addEventListener('blur', () => setTimeout(scheduleKeyboard, 50));
 
   /* ---------- Sessão ---------- */
 
@@ -6845,8 +6987,7 @@ ${clone.innerHTML}
   /* ---------- Substituir em todas as notas ---------- */
 
   async function showReplaceAll() {
-    await flushSave();
-    await flushSide();
+    await flushBoth();
     const sel = state.path ? editor.selectedText() : '';
     const space = state.space; // o espaço em que se abriu: a procura e a substituição ficam nele
     const find = el('input', { class: 'rep-input', placeholder: t('app.substituir.procurarEm', { espaco: spaceLabel(space) }), 'aria-label': t('app.substituir.procurar'), autocomplete: 'off', spellcheck: 'false' });
@@ -6928,10 +7069,9 @@ ${clone.innerHTML}
       const n = on.reduce((a, d) => a + d.count, 0);
       const ok = await ask({ title: t('app.substituir.titulo'), text: t('app.substituir.confirmar', { ocorrencias: matches(n), notas: notes(on.length) }), ok: t('app.substituir.substituir') });
       if (!ok) return;
-      await flushSave();
-      await flushSide();
+      await flushBoth();
       // Notas com alterações por gravar ficam de fora (substituir por cima perdia-as)
-      const busy = on.filter((d) => (d.path !== state.path && tabOf(d.path)?.dirty) || (side.path === d.path && side.dirty));
+      const busy = on.filter((d) => d.path !== state.path && tabOf(d.path)?.dirty);
       const docs = on.filter((d) => !busy.includes(d)).map((d) => d.path);
       let r;
       try {
@@ -6944,7 +7084,7 @@ ${clone.innerHTML}
         const t = tabOf(c.path);
         if (c.path === state.path) active = true;
         else if (t) { t.snap = null; t.updated = c.updated; } // volta a ser lido ao mudar para ele
-        if (side.path === c.path) reloadSide();
+        refreshOther(c.path);
       }
       if (active) await checkRemoteChange();
       const done = r.changed.reduce((a, c) => a + c.count, 0);
@@ -7070,7 +7210,7 @@ ${clone.innerHTML}
     for (const k of Object.keys(localStorage)) {
       if (!k.startsWith(DRAFT_PREFIX)) continue;
       const p = k.slice(DRAFT_PREFIX.length);
-      if (p === state.path || p === side.path || isPending(p)) continue;
+      if (p === state.path || shownInOther(p) || isPending(p)) continue;
       const d = store.get(k);
       if (!d || typeof d.content !== 'string' || !d.base) continue;
       const t = tabOf(p);
@@ -7146,274 +7286,339 @@ ${clone.innerHTML}
     }
   }
 
-  /* ---------- Nota ao lado ---------- */
+  /* ---------- Painéis ---------- */
 
-  // Uma segunda nota à direita (só em ecrãs largos), para ler ou escrever ao mesmo tempo que a principal.
-  // Cada documento está num sítio só: abrir ao lado tira-o dos separadores, e abri-lo à esquerda fecha o lado.
-  const side = {
-    el: $('#sidePane'), preview: $('#sidePreview'), scroll: $('#sideScroll'), host: $('#sideEditorHost'),
-    path: null, text: '', updated: 0, lastSaved: '', dirty: false, saving: false, conflict: false,
-    mode: 'read', lastMode: 'read', editor: null, timer: 0, seq: 0, prevView: null
-  };
+  // Com um ecrã largo, duas notas lado a lado, como o editor dividido do VS Code ou os painéis do Obsidian. Cada
+  // painel tem os seus separadores, o seu cabeçalho (nome, estado da gravação e modo) e a sua nota; a barra de
+  // formatação, a barra de cima, os atalhos, o menu «/» e o «Sobre a nota» são do painel com o foco (G), e clicar ou
+  // escrever num painel dá-lhe o foco. O código é o mesmo para os dois: state.path, state.tabs, …, o `editor` e os
+  // elementos de els, lockEls e noticeEls são sempre os do painel com o foco, e o outro guarda os seus em `saved`
+  // (como cada separador guarda os seus no registo: ver «Separadores»). Cada documento está num painel só: abri-lo
+  // num painel tira-o do outro, e um painel que fica sem separadores fecha-se. groups[0] é sempre o da esquerda
+  // (os separadores dele são os do espaço); o da direita guarda os seus em SIDE_KEY.
   const SIDE_KEY = 'markton:lado';
-  const sideText = () => side.text; // o texto atual (o do editor, quando se está a escrever)
+  let splitPrev = null; // o modo «Ambos» de antes de dividir (não cabe em meio ecrã), que volta ao fechar
+  let movingPath = null; // o documento que está a passar de um painel para o outro (a chave de uma nota cifrada fica)
+  function isSplit() { return els.body.classList.contains('split'); }
+  function otherGroup() { return G === groups[0] ? groups[1] : groups[0]; }
+  function otherTabs() { return isSplit() && otherGroup().saved ? otherGroup().saved.tabs : []; }
+  // A nota à vista num painel, e a do painel sem o foco
+  function pathOf(g) { return g === G ? state.path : g.saved ? g.saved.path : null; }
+  function otherPath() { return isSplit() ? pathOf(otherGroup()) : null; }
+  const shownInOther = (p) => Boolean(p) && p === otherPath();
 
-  function setSideStatus(text, kind = '') {
-    const s = $('#sideStatus');
-    s.textContent = text;
-    s.className = 'side-status' + (kind ? ' ' + kind : '');
-  }
-  function saveSideState() {
-    if (side.path) store.set(SIDE_KEY, { path: side.path, mode: side.mode }); else store.del(SIDE_KEY);
-  }
-
-  function ensureSideEditor() {
-    if (side.editor) return side.editor;
-    side.editor = MarktonEditor.create({
-      parent: side.host,
-      placeholder: t('app.docs.placeholderEditor'),
-      lineNumbers: false,
-      onChange() { markSideDirty(); },
-      onScroll() { slashPlace(); },
-      scrollMargins: editorMargins,
-      slash: { enabled: slashOn, onChange: (ctx) => slashUpdate(side.editor, ctx), onKey: (key) => slashKey(key) },
-      docNames: () => state.docs.map((d) => d.name),
-      tagNames: () => allTags().map((t) => t.name),
-      propKeys: () => propKeys(),
-      propValues: (key) => propValues(key),
-      live: {
-        externalImages: () => config.imagens,
-        renderBlock: (src) => renderer.renderFragment(src, { path: side.path }),
-        viewGen: () => views.gen,
-        onOpenWiki: (target) => followWikiSide(target),
-        onOpenTag: (tag) => showTag(tag),
-        onOpenLink: (href) => { if (/^https?:\/\//i.test(href)) window.open(href, '_blank', 'noopener'); }
-      }
-    });
-    side.editor.setLive(true);
-    return side.editor;
+  // Guarda o que é do painel com o foco (no registo do separador e em `saved`) e passa para `g` (só o estado)
+  function swapGroup(g) {
+    if (!quietSwap) { clearTimeout(state.saveTimer); clearTimeout(state.retryTimer); }
+    stashActive();
+    G.saved = { path: state.path, tabs: state.tabs, live: Boolean(state.live) };
+    G = g;
+    editor = g.editor;
+    Object.assign(els, { preview: g.preview, previewPane: g.previewPane, tabsBar: g.tabsBar, tabs: g.tabs, tabNew: g.tabNew, conflict: g.conflict });
+    if (isSplit()) els.title = g.title;
+    Object.assign(lockEls, g.lock);
+    Object.assign(noticeEls, g.notice);
+    const s = g.saved || { path: null, tabs: [], live: Boolean(state.live) };
+    g.saved = null;
+    const tb = s.path ? s.tabs.find((x) => x.path === s.path) : null;
+    state.tabs = s.tabs;
+    state.live = s.live;
+    Object.assign(state, tb
+      ? { path: tb.path, updated: tb.updated, lastSaved: tb.lastSaved, dirty: tb.dirty, conflict: tb.conflict, titleLinked: tb.titleLinked, keepVersion: tb.keepVersion, cifrada: Boolean(tb.cifrada), locked: Boolean(tb.locked), cipherNotice: tb.cipherNotice || null }
+      : { path: null, updated: 0, lastSaved: '', dirty: false, conflict: false, titleLinked: false, keepVersion: false, cifrada: false, locked: false, cipherNotice: null });
+    els.body.dataset.view = g.root.dataset.view || 'write';
+    els.body.classList.toggle('live', g.root.classList.contains('live'));
+    els.body.classList.toggle('note-cifrada', state.cifrada);
+    els.body.classList.toggle('note-locked', state.locked);
+    els.body.dataset.mode = currentMode();
   }
 
-  async function renderSide() {
-    if (!side.path || side.mode !== 'read') return;
-    const seq = side.seq;
-    const text = sideText();
-    const frag = await renderer.renderFragment(text.trim() ? text : '*' + t('app.docs.vazio') + '*', { path: side.path });
-    if (seq !== side.seq || side.mode !== 'read') return;
-    side.preview.replaceChildren(...frag.childNodes);
+  // O painel `g` ganha o foco (um clique, o teclado, ou uma nota que se abre nele). O que estava por gravar no outro
+  // grava-se já: a gravação acaba no registo do separador dele
+  function activateGroup(g) {
+    if (!g || g === G || !isSplit() || quietSwap) return;
+    const from = G;
+    // o campo com o foco (o nome da nota, por exemplo) acaba o que estava a fazer enquanto o painel dele é o ativo
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && from.root.contains(ae)) ae.blur();
+    if (state.path && state.dirty && !state.conflict && !state.locked) {
+      if (state.saving || state.renaming) from.flush = true; else saveNow();
+    }
+    if (from.renderTimer) { clearTimeout(from.renderTimer); from.renderTimer = 0; render(from); }
+    swapGroup(g);
+    afterGroupSwap();
+  }
+  function afterGroupSwap() {
+    groups.forEach((x) => x.root.classList.toggle('active', x === G));
+    setTitle(state.path);
+    applyLive();
+    markTabs();
+    els.status.textContent = G.status.textContent;
+    els.status.className = G.status.className.replace('pane-status', 'status');
+    updateStats();
+    renderOutline();
+    loadBacklinks();
+    if (state.path) { navRecord(state.path, { replace: true }); store.set('markton:ultimo', state.path); }
+    saveLayout();
+    if (G.changed) { G.changed = false; markDirty(); scheduleRender(); }
+    const tb = tabOf(state.path);
+    // (a nota deste painel mudou enquanto ele não tinha o foco, ou foi apagada: lê-se outra vez, ou abre-se a do lado)
+    if (!state.path && state.tabs.length) openDoc(state.tabs[0].path, { quiet: true, replace: true });
+    else if (state.path && (G.stale || (tb && !tb.snap && !state.locked))) { G.stale = false; openDoc(state.path, { reload: true, replace: true, quiet: true }); }
+    else if (state.dirty && !state.conflict) scheduleSave(300);
+    else if (state.path) checkRemoteChange();
   }
 
-  function setSideMode(mode) {
-    if (mode === 'write' && side.mode !== 'write') ensureSideEditor().setDoc(side.text);
-    else if (mode === 'read' && side.mode === 'write' && side.dirty) saveSide();
-    side.mode = mode;
-    side.scroll.hidden = mode !== 'read';
-    side.host.hidden = mode !== 'write';
-    document.querySelectorAll('.side-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sideMode === mode)));
-    saveSideState();
-    if (mode === 'read') renderSide();
-    else requestAnimationFrame(() => side.editor.refresh());
+  // Passa de raspão pelo painel `g` para fazer nele `fn`, que é síncrona (redesenhar os separadores, bloquear a nota),
+  // sem lhe dar o foco
+  function withGroup(g, fn) {
+    if (g === G || !isSplit()) return fn();
+    const back = G;
+    quietSwap++;
+    swapGroup(g);
+    try { return fn(); } finally {
+      swapGroup(back);
+      quietSwap--;
+      if (state.path && state.dirty && !state.conflict && !state.locked) scheduleSave(300);
+    }
+  }
+  // O mesmo para o que tem de esperar (fechar um separador do outro painel): dá-lhe o foco e devolve-o no fim
+  async function inGroup(g, fn) {
+    const back = G;
+    activateGroup(g);
+    try { return await fn(); } finally {
+      if (isSplit() && G !== back && groups.includes(back) && !back.root.hidden) activateGroup(back);
+    }
   }
 
-  // Abre um documento ao lado (num ecrã estreito, abre normalmente)
-  async function openSide(p, { anchor = '', mode = null } = {}) {
+  // A barra de formatação (uma só, por cima dos dois painéis, ou por cima do editor com um só) e voltar/avançar (no
+  // painel da esquerda)
+  function placeShared() {
+    groups[0].tabsBar.prepend($('#navBack'), $('#navForward'));
+    if (isSplit()) $('#groups').before(els.fmtBar);
+    else G.workspace.before(els.fmtBar);
+    groups.forEach((x) => x.root.classList.toggle('active', x === G));
+    requestAnimationFrame(() => groups.forEach((x) => { if (x.editor && !x.root.hidden) x.editor.refresh(); }));
+  }
+
+  // Divide: o painel da direita aparece, vazio, no modo deste (quem chama abre lá uma nota)
+  function enterSplit() {
+    if (isSplit() || !wide.matches) return false;
+    const g = groups[1];
+    if (!g.editor) { g.editor = createEditor(g); bindEditor(g.editor); }
+    splitPrev = els.body.dataset.view === 'split' ? 'split' : null;
+    if (splitPrev) setView('write', { save: false });
+    g.root.dataset.view = els.body.dataset.view;
+    g.root.classList.toggle('live', liveOn());
+    g.editor.setLive(liveOn());
+    g.editor.setDoc('');
+    g.editor.setEditable(false);
+    g.saved = { path: null, tabs: [], live: Boolean(state.live) };
+    groups[0].root.after(g.root);
+    g.root.hidden = false;
+    els.body.classList.add('split');
+    els.title = G.title;
+    setTitle(state.path);
+    groupStatus(G, els.status.textContent, els.status.className.replace(/^status\s*/, ''));
+    placeShared();
+    return true;
+  }
+
+  // Tira o painel `g` (o que não tem o foco) e fica só o outro. `merge`: os separadores dele passam para o que fica
+  function discardGroup(g, { merge = false } = {}) {
+    if (!isSplit() || g === G) return;
+    const gone = g.saved ? g.saved.tabs : [];
+    if (merge) for (const t of gone) if (!state.tabs.some((x) => x.path === t.path)) state.tabs.push(Object.assign(t, { snap: null, preview: false }));
+    Object.assign(g, { saved: null, stale: false, changed: false, flush: false });
+    clearTimeout(g.renderTimer);
+    g.editor.setDoc('');
+    g.editor.setEditable(false);
+    g.editor.setPrivate(false);
+    g.preview.replaceChildren();
+    g.tabs.replaceChildren(g.tabNew);
+    g.tabsBar.hidden = true;
+    for (const n of [g.conflict, g.lock.pane, g.notice.box]) n.hidden = true;
+    g.root.classList.remove('note-locked', 'live');
+    g.title.value = '';
+    groupStatus(g, '');
+    g.root.hidden = true;
+    g.root.remove();
+    els.body.classList.remove('split');
+    if (g === groups[0]) groups.reverse(); // o que fica passa a ser o da esquerda
+    els.title = $('#docTitle');
+    placeShared();
+    if (splitPrev && els.body.dataset.view === 'write') setView(splitPrev);
+    splitPrev = null;
+    renderTabs();
+    setTitle(state.path);
+    syncModeSeg();
+    saveLayout();
+  }
+  // Fecha um painel (o botão ✕ do cabeçalho, ou o que ficou sem separadores): volta-se a uma só nota, a do outro
+  async function closeGroup(g = G, opts) {
+    if (!isSplit()) return;
+    if (g === G) {
+      await flushSave();
+      if (!isSplit() || g !== G) return;
+      activateGroup(otherGroup());
+    }
+    discardGroup(g, opts);
+  }
+
+  // Troca os painéis de lado
+  function swapSides() {
+    if (!isSplit()) return;
+    groups.reverse();
+    groups[0].root.after(groups[1].root);
+    placeShared();
+    withGroup(groups[0], renderTabs); // (os separadores da esquerda são os do espaço)
+    saveLayout();
+  }
+
+  // Abre um documento no outro painel (e divide, se só houver um); num ecrã estreito, abre normalmente
+  async function openSide(p, { anchor = '' } = {}) {
+    if (!p) return;
     if (!wide.matches) { await openDoc(p, { pin: true }); return; }
-    if (!p) return;
-    if (side.path === p) { if (anchor) sideAnchor(anchor); return; }
-    // Uma nota cifrada só se abre no separador dela (é aí que bloqueia e que o texto dela fica)
-    if (isCifrada(p)) { toast(t('app.aoLado.cifradaNaoAbre')); await openDoc(p, { pin: true }); return; }
-    await flushSide();
-    // O documento sai dos separadores (e, se era o principal, à esquerda fica o vizinho)
-    if (tabOf(p)) await closeTab(p);
-    if (p === state.path) return; // não foi possível fechar (por gravar com erro)
-    const seq = ++side.seq;
-    let doc;
-    try { doc = await api('GET', docUrl(p)); } catch (e) { toast(e.status === 404 ? t('app.aoLado.naoExiste', { nome: nameOf(p) }) : e.message, 'error'); return; }
-    if (seq !== side.seq) return;
-    if (CIF.isEncrypted(doc.content)) { toast(t('app.aoLado.cifradaNaoAbre')); await openDoc(p, { pin: true }); return; }
-    // Rascunho por gravar desta nota (de uma sessão anterior), feito sobre a versão atual: recupera-o
-    const draft = store.get(DRAFT_PREFIX + doc.path);
-    const recover = Boolean(draft && draft.content !== doc.content && draft.base === doc.updated);
-    Object.assign(side, { path: doc.path, text: recover ? draft.content : doc.content, updated: doc.updated, lastSaved: doc.content, dirty: false, conflict: false });
-    $('#sideConflict').hidden = true;
-    $('#sideName').textContent = nameOf(doc.path);
-    $('#sideName').title = t('app.aoLado.abrirEsquerda', { caminho: doc.path.replace(/\//g, ' / ') });
-    if (!els.body.classList.contains('has-side')) {
-      side.prevView = els.body.dataset.view === 'split' ? 'split' : null;
-      els.body.classList.add('has-side');
-      side.el.hidden = false;
-      if (side.prevView) setView('write');
+    if (!isSplit()) {
+      if (p === state.path && state.tabs.length < 2) return; // a única nota aberta: não fica nenhuma deste lado
+      enterSplit();
     }
-    side.mode = null;
-    setSideMode(recover ? 'write' : mode || side.lastMode);
-    if (recover) markSideDirty(); else setSideStatus(t('app.estado.guardadoHa', { quando: ago(doc.updated) }));
-    saveSideState();
-    side.scroll.scrollTop = 0;
-    requestAnimationFrame(() => editor.refresh());
-    if (anchor) sideAnchor(anchor);
+    activateGroup(otherGroup());
+    const ok = await openDoc(p, { pin: true });
+    if (ok && anchor) goToAnchor(anchor);
+    if (ok === false && !state.tabs.length) await closeGroup(G);
   }
 
-  function closeSide({ restoreView = true } = {}) {
-    if (!side.path && !els.body.classList.contains('has-side')) return;
-    if (side.dirty) saveSide();
-    side.seq++;
-    side.path = null;
-    side.dirty = false;
-    side.lastMode = side.mode;
-    els.body.classList.remove('has-side');
-    side.el.hidden = true;
-    side.preview.replaceChildren();
-    saveSideState();
-    if (restoreView && side.prevView && wide.matches) setView(side.prevView);
-    side.prevView = null;
-    requestAnimationFrame(() => editor.refresh());
-  }
-
-  function markSideDirty() {
-    if (!side.path || !side.editor) return;
-    const text = side.editor.getValue();
-    side.text = text;
-    side.dirty = text !== side.lastSaved;
-    if (side.dirty) {
-      store.set(DRAFT_PREFIX + side.path, { content: text, base: side.updated });
-      if (!side.conflict) setSideStatus(t('app.estado.porGuardar'), 'dirty');
-      clearTimeout(side.timer);
-      if (!side.conflict) side.timer = setTimeout(saveSide, 900);
-    } else {
-      store.del(DRAFT_PREFIX + side.path);
-      if (!side.conflict) setSideStatus(t('app.estado.guardado'));
-    }
-  }
-
-  async function saveSide({ force = false } = {}) {
-    clearTimeout(side.timer);
-    if (!side.path || (!side.dirty && !force) || (side.conflict && !force)) return;
-    if (side.saving) { side.timer = setTimeout(saveSide, 300); return; }
-    side.saving = true;
-    const p = side.path;
-    const content = side.text;
-    setSideStatus(t('app.estado.aGuardar'), 'dirty');
+  // Abrir aqui um documento que está no outro painel: sai de lá (o painel fecha-se, se era o único)
+  async function takeFromOther(p) {
+    const og = otherGroup();
+    movingPath = p;
     try {
-      const res = await api('PUT', docUrl(p), { content, baseUpdated: side.updated, force });
-      const entry = state.docs.find((x) => x.path === p);
-      if (entry) Object.assign(entry, noteMeta(content));
-      touchListEntry(p, res.updated);
-      if (side.path === p) {
-        side.updated = res.updated;
-        side.lastSaved = content;
-        side.conflict = false;
-        $('#sideConflict').hidden = true;
-        side.dirty = side.text !== content;
-        if (side.dirty) side.timer = setTimeout(saveSide, 400);
-        else { store.del(DRAFT_PREFIX + p); setSideStatus(t('app.estado.guardado')); }
-      } else store.del(DRAFT_PREFIX + p);
-    } catch (e) {
-      if (e.status === 409 && e.data && e.data.cifrada === true) {
-        // A nota foi cifrada noutro sítio: o que aqui estava por gravar (texto simples) não fica neste dispositivo
-        store.del(DRAFT_PREFIX + p);
-        if (side.path === p) { side.dirty = false; closeSide(); toast(t('app.aoLado.cifradaNoutroSitio')); }
-      } else if (side.path === p) {
-        if (e.status === 409) { side.conflict = true; $('#sideConflict').hidden = false; setSideStatus(t('app.estado.conflito'), 'dirty'); }
-        else { setSideStatus(t('app.aoLado.porGuardarSemLigacao'), 'dirty'); side.timer = setTimeout(saveSide, 5000); }
-      }
+      if (og.saved.tabs.length < 2) discardGroup(og);
+      else if (og.saved.path !== p) withGroup(og, () => { state.tabs = state.tabs.filter((x) => x.path !== p); renderTabs(); });
+      else await inGroup(og, () => closeTab(p));
     } finally {
-      side.saving = false;
+      movingPath = null;
     }
   }
-  async function flushSide() {
-    if (side.dirty && !side.conflict) await saveSide();
-  }
 
-  async function reloadSide() {
-    if (!side.path) return;
-    try {
-      const doc = await api('GET', docUrl(side.path));
-      if (CIF.isEncrypted(doc.content)) {
-        store.del(DRAFT_PREFIX + side.path);
-        side.dirty = false;
-        closeSide();
-        toast(t('app.aoLado.cifrada'));
-        return;
-      }
-      Object.assign(side, { text: doc.content, updated: doc.updated, lastSaved: doc.content, dirty: false, conflict: false });
-      store.del(DRAFT_PREFIX + side.path);
-      $('#sideConflict').hidden = true;
-      if (side.editor && side.mode === 'write') side.editor.replaceAll(doc.content);
-      setSideStatus(t('app.estado.guardadoHa', { quando: ago(doc.updated) }));
-      renderSide();
-    } catch (e) { toast(e.message, 'error'); }
+  // Documentos que deixaram de existir: saem também do outro painel (que se fecha, se ficar sem nenhum)
+  function dropOtherTabs(gone) {
+    if (!isSplit()) return;
+    const og = otherGroup();
+    const s = og.saved;
+    if (!s.tabs.some((x) => gone(x.path))) return;
+    s.tabs = s.tabs.filter((x) => !gone(x.path));
+    if (!s.tabs.length) { discardGroup(og); return; }
+    if (s.path && gone(s.path)) { blankGroup(og); s.path = null; }
+    withGroup(og, renderTabs);
   }
-
-  // A nota ao lado mudou noutro sítio (outro dispositivo ou à esquerda): sem alterações aqui, atualiza
-  function syncSide() {
-    if (!side.path) return;
-    const d = state.docs.find((x) => x.path === side.path);
-    if (!d) { closeSide(); return; }
-    if (d.cifrada) { if (!side.saving) reloadSide(); return; }
-    if (d.updated > side.updated + 1 && !side.dirty && !side.saving) reloadSide();
+  // Mudar o nome ou mover: os separadores e o cabeçalho do outro painel acompanham
+  function renameOtherTabs(map) {
+    if (!isSplit()) return;
+    const og = otherGroup();
+    const s = og.saved;
+    for (const x of s.tabs) x.path = map(x.path);
+    if (s.path) { s.path = map(s.path); og.title.value = nameOf(s.path); }
+    withGroup(og, renderTabs);
   }
-
-  function sideAnchor(anchor) {
-    const line = MarktonMarkdown.findHeading(sideText(), anchor);
-    if (line < 0) { toast(t('app.navegacao.semTitulo', { titulo: anchor }), 'error'); return; }
-    if (side.mode === 'write') { side.editor.goToLine(line); return; }
-    renderSide().then(() => side.preview.querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: 'start' }));
+  // A nota à vista no painel sem o foco deixou de se poder mostrar (cifrada noutro sítio, chaves esquecidas,
+  // apagada): sai já da vista, e volta a ser lida quando ele ganhar o foco
+  function blankGroup(g) {
+    const s = g.saved;
+    const tb = s && s.path ? s.tabs.find((x) => x.path === s.path) : null;
+    g.stale = true;
+    g.editor.setDoc('');
+    g.editor.setEditable(false);
+    g.preview.replaceChildren();
+    if (tb) Object.assign(tb, { snap: null, dirty: false });
+    if (tb && isCifrada(tb.path)) { tb.locked = true; g.lock.pane.hidden = false; g.root.classList.add('note-locked'); }
   }
-
-  // Ligações dentro da nota ao lado abrem-se ao lado
-  async function followWikiSide(target) {
-    const r = resolveTarget(target);
-    if (!r.doc) { followWiki(target); return; }
-    const doc = r.anchor && !MarktonMarkdown.splitAnchor(target)[0] ? side.path : r.doc; // [[#Título]] é desta nota
-    if (doc === side.path) { if (r.anchor) sideAnchor(r.anchor); return; }
-    if (doc === state.path) { openDoc(doc); if (r.anchor) goToAnchor(r.anchor); return; }
-    openSide(doc, { anchor: r.anchor });
+  // A nota à vista no painel sem o foco mudou no servidor (noutro dispositivo, numa tarefa marcada, numa
+  // substituição): sem alterações por gravar, mostra-se já a nova; senão, fica para quando ele ganhar o foco
+  async function refreshOther(p) {
+    if (!isSplit()) return;
+    const og = otherGroup();
+    const s = og.saved;
+    const tb = s.path && (p === undefined || p === s.path) ? s.tabs.find((x) => x.path === s.path) : null;
+    if (!tb || tb.dirty || tb.conflict || tb.cifrada || tb.locked || isPending(tb.path)) return;
+    let doc;
+    try { doc = await api('GET', docUrl(tb.path)); } catch { return; }
+    if (og === G || og.saved !== s || s.path !== tb.path || tb.dirty || og.changed) return;
+    if (CIF.isEncrypted(doc.content)) { blankGroup(og); return; }
+    const text = doc.content.replace(/\r\n?/g, '\n');
+    if (text !== og.editor.getValue()) og.editor.replaceAll(text);
+    Object.assign(tb, { updated: doc.updated, lastSaved: og.editor.getValue(), snap: og.editor.snapshot() });
+    render(og);
   }
-
-  // Troca: a nota ao lado passa para a esquerda e a principal para o lado
-  async function swapSide() {
-    const left = state.path;
-    const right = side.path;
-    if (!right) return;
-    if (left && isCifrada(left)) { toast(t('app.aoLado.cifradaNaoPassa')); return; }
-    await flushSide();
+  // A lista chegou: a nota do painel sem o foco mudou noutro sítio?
+  function syncOther() {
+    const p = otherPath();
+    const d = p && state.docs.find((x) => x.path === p);
+    const tb = d && tabOf(p);
+    if (tb && d.updated > tb.updated + 1 && !tb.dirty) refreshOther(p);
+  }
+  // Gravar o que ficou por gravar no painel sem o foco (passa por ele de raspão)
+  function saveOther() {
+    const p = otherPath();
+    const tb = p && tabOf(p);
+    if (!tb || !tb.dirty || tb.conflict || tb.locked) return false;
+    if (state.saving || state.renaming) { otherGroup().flush = true; return true; }
+    withGroup(otherGroup(), () => saveNow());
+    return true;
+  }
+  function flushOther() {
+    if (isSplit() && otherGroup().flush) { otherGroup().flush = false; saveOther(); }
+  }
+  // Antes de ler muitas notas (substituir em todas): tudo gravado, nos dois painéis
+  async function flushBoth() {
     await flushSave();
-    const mode = side.mode;
-    closeSide({ restoreView: false });
-    await openDoc(right, { pin: true });
-    if (left && left !== right) await openSide(left, { mode });
+    if (saveOther()) await flushSave();
   }
 
-  // Abrir à esquerda o documento que está ao lado: fecha o lado
-  function sideClash() {
-    if (side.path && side.path === state.path) closeSide();
+  // Os separadores do painel da direita, o modo dele e qual tem o foco (só no espaço onde ficaram)
+  function saveLayout() {
+    if (!isSplit()) { store.del(SIDE_KEY); return; }
+    const g = groups[1];
+    const s = g === G ? { path: state.path, tabs: state.tabs, live: Boolean(state.live) } : g.saved;
+    store.set(SIDE_KEY, { space: state.space, paths: s.tabs.map((x) => x.path), active: s.path, view: g.root.dataset.view, live: s.live, focus: G === g ? 1 : 0 });
+  }
+  // Ao arrancar: os painéis da última vez (só com uma nota aberta à esquerda)
+  // `focus`: a nota (do endereço) que fica à direita, com o foco
+  async function restoreLayout(exists, focus = null) {
+    const r = store.get(SIDE_KEY);
+    if (!r || !wide.matches || !state.path) return;
+    // (da versão anterior, com uma só nota ao lado: { path, mode })
+    const old = !Array.isArray(r.paths);
+    if (!old && (r.space || '') !== state.space) return;
+    const left = new Set(state.tabs.map((x) => x.path));
+    const paths = [...new Set((old ? [r.path] : r.paths).filter((p) => exists(p) && !left.has(p) && p !== state.path))];
+    if (!paths.length) return;
+    const back = G;
+    enterSplit();
+    activateGroup(groups[1]);
+    state.tabs = paths.map((p) => newTab(p));
+    setView(old || r.view === 'read' ? 'read' : r.view === 'write' ? 'write' : els.body.dataset.view);
+    setLive(old ? r.mode === 'write' : typeof r.live === 'boolean' ? r.live : Boolean(state.live));
+    const active = paths.includes(focus) ? focus : paths.includes(r.active) ? r.active : paths[0];
+    if ((await openDoc(active, { quiet: true, replace: true })) === false && !state.tabs.length) { await closeGroup(G); return; }
+    if (r.focus !== 1 && !focus) activateGroup(back);
   }
 
-  side.preview.addEventListener('click', (e) => {
-    const wiki = e.target.closest('a.wikilink');
-    if (wiki) {
-      e.preventDefault();
-      if (e.ctrlKey || e.metaKey) followWiki(wiki.dataset.wiki); else followWikiSide(wiki.dataset.wiki);
-      return;
-    }
-    const tag = e.target.closest('a.tag');
-    if (tag) { e.preventDefault(); showTag(tag.dataset.tag); return; }
-    const copy = e.target.closest('.code-copy');
-    if (copy) { const code = copy.closest('.code-block')?.querySelector('pre code'); if (code) copyText(code.textContent); }
+  // Clicar, tocar ou entrar com o teclado num painel dá-lhe o foco
+  for (const g of groups) {
+    const go = () => { if (g !== G && isSplit() && !quietSwap) activateGroup(g); };
+    g.root.addEventListener('pointerdown', go, true);
+    g.root.addEventListener('focusin', go, true);
+    g.root.addEventListener('dragenter', () => { if (!dragTab) go(); }, true); // (um separador arrastado não muda de painel)
+    g.close.addEventListener('click', () => closeGroup(g));
+  }
+  // Num ecrã estreito não há dois painéis: os separadores da direita passam para os da esquerda
+  wide.addEventListener('change', () => {
+    if (wide.matches || !isSplit()) return;
+    if (G !== groups[0]) activateGroup(groups[0]);
+    discardGroup(groups[1], { merge: true });
   });
-  side.preview.addEventListener('dblclick', () => { if (!window.getSelection()?.toString()) setSideMode('write'); });
-  document.querySelectorAll('.side-seg button').forEach((b) => b.addEventListener('click', () => setSideMode(b.dataset.sideMode)));
-  $('#sideClose').addEventListener('click', () => closeSide());
-  $('#sideSwap').addEventListener('click', () => swapSide());
-  $('#sideReload').addEventListener('click', () => reloadSide());
-  $('#sideName').addEventListener('click', async () => {
-    const p = side.path;
-    if (!p) return;
-    await flushSide();
-    closeSide();
-    openDoc(p, { pin: true });
-  });
-  wide.addEventListener('change', () => { if (!wide.matches && side.path) { const p = side.path; closeSide({ restoreView: false }); if (!state.path) openDoc(p); } });
 
   /* ---------- Modelos e nota do dia ---------- */
 
@@ -7663,8 +7868,8 @@ ${clone.innerHTML}
       doc && { label: t('app.comandos.exportarPdf'), icon: 'i-print', run: () => runAction('export-pdf') },
       doc && { label: t('app.comandos.mostrarNaLista'), icon: 'i-folder', run: () => revealDoc(state.path) },
       wide.matches && { label: t('app.comandos.abrirAoLado'), icon: 'i-side', keys: `${MOD}+Enter`, run: () => openQuick('', 'side') },
-      side.path && { label: t('app.comandos.trocarLado'), icon: 'i-swap', run: () => swapSide() },
-      side.path && { label: t('app.comandos.fecharLado'), icon: 'i-x', run: () => closeSide() },
+      isSplit() && { label: t('app.comandos.trocarLado'), icon: 'i-swap', run: () => swapSides() },
+      isSplit() && { label: t('app.comandos.fecharLado'), icon: 'i-x', run: () => closeGroup(G) },
       doc && { label: t('app.comandos.fecharSeparador'), icon: 'i-x', keys: `${ALT}+W`, run: () => closeTab(state.path) },
       state.tabs.length > 1 && { label: t('app.comandos.fecharOutros'), icon: 'i-x', run: () => closeTabs((tb) => tb.path === state.path) },
       doc && { label: t('app.comandos.apagar'), icon: 'i-trash', run: () => deleteDocAsk() },
@@ -8005,10 +8210,10 @@ ${clone.innerHTML}
     if (e.key === 'Escape') { els.search.value = ''; onSearchInput(); els.search.blur(); }
   });
 
-  els.previewPane.addEventListener('scroll', () => requestAnimationFrame(updateActiveHeading), { passive: true });
+  for (const g of groups) g.previewPane.addEventListener('scroll', () => { if (g === G) requestAnimationFrame(updateActiveHeading); }, { passive: true });
 
-  // Pré-visualização: copiar blocos de código e seguir [[ligações]]
-  els.preview.addEventListener('click', async (e) => {
+  // Pré-visualização: copiar blocos de código e seguir [[ligações]] (nos dois painéis: o clique dá antes o foco ao dele)
+  for (const g of groups) g.preview.addEventListener('click', async (e) => {
     const copy = e.target.closest('.code-copy');
     if (copy) {
       const code = copy.closest('.code-block')?.querySelector('pre code');
@@ -8107,51 +8312,15 @@ ${clone.innerHTML}
     else if (!open || open.el !== b) { editor.focus(); editor.slashOpen({ el: b, onde: b.dataset.menu }); }
     scheduleFormatBar();
   });
-  document.querySelectorAll('.mode-seg button[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  modeButtons().forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
   $('#newDoc').addEventListener('click', () => newDoc());
-  $('#tabNewDoc').addEventListener('click', () => newDoc());
+  for (const g of groups) g.tabNew.addEventListener('click', () => newDoc());
 
   // Barra de separadores: clicar muda, ✕ ou botão do meio fecha, botão direito abre o menu, arrastar reordena
   const tabAt = (node) => node && node.closest && node.closest('.doctab');
-  els.tabs.addEventListener('click', (e) => {
-    const tab = tabAt(e.target);
-    if (!tab) return;
-    if (e.target.closest('.doctab-close')) { e.stopPropagation(); closeTab(tab.dataset.path); return; }
-    // No computador, o cursor volta ao texto (onde estava); no telemóvel não, para não abrir o teclado
-    openDoc(tab.dataset.path).then((r) => { if (r && wide.matches && (els.body.dataset.view !== 'read' || liveOn())) editor.focus(); });
-  });
-  els.tabs.addEventListener('dblclick', (e) => { const tab = tabAt(e.target); if (tab && !e.target.closest('.doctab-close')) pinTab(tab.dataset.path); });
-  els.tabs.addEventListener('mousedown', (e) => { if (e.button === 1 && tabAt(e.target)) e.preventDefault(); });
-  els.tabs.addEventListener('auxclick', (e) => {
-    const tab = tabAt(e.target);
-    if (e.button === 1 && tab) { e.preventDefault(); closeTab(tab.dataset.path); }
-  });
-  els.tabs.addEventListener('contextmenu', (e) => {
-    const tab = tabAt(e.target);
-    if (!tab) return;
-    e.preventDefault();
-    tabMenu(tab.dataset.path, tab);
-  });
-  els.tabs.addEventListener('keydown', (e) => {
-    const tab = tabAt(e.target);
-    if (!tab || e.ctrlKey || e.metaKey || e.altKey) return;
-    const i = state.tabs.findIndex((t) => t.path === tab.dataset.path);
-    const go = (j) => { const t = state.tabs[j]; if (t) { e.preventDefault(); openDoc(t.path); els.tabs.querySelector(`.doctab[data-path="${CSS.escape(t.path)}"] .doctab-btn`)?.focus(); } };
-    if (e.key === 'ArrowRight') go(i + 1);
-    else if (e.key === 'ArrowLeft') go(i - 1);
-    else if (e.key === 'Home') go(0);
-    else if (e.key === 'End') go(state.tabs.length - 1);
-    else if (e.key === 'Delete') { e.preventDefault(); closeTab(tab.dataset.path); }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDoc(tab.dataset.path).then(() => editor.focus()); }
-  });
-  // Rodinha vertical desloca a barra na horizontal
-  els.tabs.addEventListener('wheel', (e) => {
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && els.tabs.scrollWidth > els.tabs.clientWidth) { els.tabs.scrollLeft += e.deltaY; e.preventDefault(); }
-  }, { passive: false });
-
   let dragTab = null;
-  const clearTabDrop = () => els.tabs.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
+  const clearTabDrop = () => groups.forEach((g) => g.tabs.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after')));
   // Posição de inserção (índice em state.tabs) para o ponteiro em x
   function tabDropIndex(e) {
     const nodes = [...els.tabs.querySelectorAll('.doctab')];
@@ -8161,59 +8330,99 @@ ${clone.innerHTML}
     }
     return { i: nodes.length, node: nodes[nodes.length - 1], side: 'after' };
   }
-  els.tabs.addEventListener('dragstart', (e) => {
-    const tab = tabAt(e.target);
-    if (!tab) return;
-    dragTab = tab.dataset.path;
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('application/x-markton-tab', dragTab);
-    requestAnimationFrame(() => tab.classList.add('dragging'));
-  });
-  els.tabsBar.addEventListener('dragover', (e) => {
-    // Também se pode largar aqui um documento arrastado da lista: abre-o num separador
-    if (!dragTab && !dragItems) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    clearTabDrop();
-    const at = tabDropIndex(e);
-    if (at.node) at.node.classList.add(at.side === 'before' ? 'drop-before' : 'drop-after');
-  });
-  els.tabsBar.addEventListener('dragleave', (e) => { if (!els.tabsBar.contains(e.relatedTarget)) clearTabDrop(); });
-  els.tabsBar.addEventListener('drop', async (e) => {
-    if (!dragTab && !dragItems) return;
-    e.preventDefault();
-    e.stopPropagation();
-    clearTabDrop();
-    let { i } = tabDropIndex(e);
-    if (dragTab) {
-      const t = tabOf(dragTab);
-      const from = state.tabs.indexOf(t);
+  // (as barras dos dois painéis: um clique, ou o foco, dá antes o foco ao painel da barra; largar ali também)
+  for (const g of groups) {
+    g.tabs.addEventListener('click', (e) => {
+      const tab = tabAt(e.target);
+      if (!tab) return;
+      if (e.target.closest('.doctab-close')) { e.stopPropagation(); closeTab(tab.dataset.path); return; }
+      // No computador, o cursor volta ao texto (onde estava); no telemóvel não, para não abrir o teclado
+      openDoc(tab.dataset.path).then((r) => { if (r && wide.matches && (els.body.dataset.view !== 'read' || liveOn())) editor.focus(); });
+    });
+    g.tabs.addEventListener('dblclick', (e) => { const tab = tabAt(e.target); if (tab && !e.target.closest('.doctab-close')) pinTab(tab.dataset.path); });
+    g.tabs.addEventListener('mousedown', (e) => { if (e.button === 1 && tabAt(e.target)) e.preventDefault(); });
+    g.tabs.addEventListener('auxclick', (e) => {
+      const tab = tabAt(e.target);
+      if (e.button === 1 && tab) { e.preventDefault(); closeTab(tab.dataset.path); }
+    });
+    g.tabs.addEventListener('contextmenu', (e) => {
+      const tab = tabAt(e.target);
+      if (!tab) return;
+      e.preventDefault();
+      tabMenu(tab.dataset.path, tab);
+    });
+    g.tabs.addEventListener('keydown', (e) => {
+      const tab = tabAt(e.target);
+      if (!tab || e.ctrlKey || e.metaKey || e.altKey) return;
+      const i = state.tabs.findIndex((t) => t.path === tab.dataset.path);
+      const go = (j) => { const t = state.tabs[j]; if (t) { e.preventDefault(); openDoc(t.path); els.tabs.querySelector(`.doctab[data-path="${CSS.escape(t.path)}"] .doctab-btn`)?.focus(); } };
+      if (e.key === 'ArrowRight') go(i + 1);
+      else if (e.key === 'ArrowLeft') go(i - 1);
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(state.tabs.length - 1);
+      else if (e.key === 'Delete') { e.preventDefault(); closeTab(tab.dataset.path); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDoc(tab.dataset.path).then(() => editor.focus()); }
+    });
+    // Rodinha vertical desloca a barra na horizontal
+    g.tabs.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && g.tabs.scrollWidth > g.tabs.clientWidth) { g.tabs.scrollLeft += e.deltaY; e.preventDefault(); }
+    }, { passive: false });
+
+    g.tabs.addEventListener('dragstart', (e) => {
+      const tab = tabAt(e.target);
+      if (!tab) return;
+      dragTab = tab.dataset.path;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('application/x-markton-tab', dragTab);
+      requestAnimationFrame(() => tab.classList.add('dragging'));
+    });
+    g.tabsBar.addEventListener('dragover', (e) => {
+      // Também se pode largar aqui um documento arrastado da lista: abre-o num separador. Um separador só muda de
+      // lugar no painel dele
+      if ((!dragTab && !dragItems) || (dragTab && g !== G)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      clearTabDrop();
+      const at = tabDropIndex(e);
+      if (at.node) at.node.classList.add(at.side === 'before' ? 'drop-before' : 'drop-after');
+    });
+    g.tabsBar.addEventListener('dragleave', (e) => { if (!g.tabsBar.contains(e.relatedTarget)) clearTabDrop(); });
+    g.tabsBar.addEventListener('drop', async (e) => {
+      if ((!dragTab && !dragItems) || (dragTab && g !== G)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearTabDrop();
+      let { i } = tabDropIndex(e);
+      if (dragTab) {
+        const t = tabOf(dragTab);
+        const from = state.tabs.indexOf(t);
+        dragTab = null;
+        if (from < 0) return;
+        state.tabs.splice(from, 1);
+        state.tabs.splice(from < i ? i - 1 : i, 0, t);
+        renderTabs();
+        return;
+      }
+      const docs = dragItems.filter((it) => it.kind === 'doc').map((it) => it.path);
+      endDrag();
+      for (const p of docs) {
+        if ((await openDoc(p)) !== true) continue;
+        // Pôr o separador onde foi largado
+        const t = tabOf(state.path);
+        const from = state.tabs.indexOf(t);
+        state.tabs.splice(from, 1);
+        i = Math.min(from < i ? i - 1 : i, state.tabs.length);
+        state.tabs.splice(i, 0, t);
+        i++;
+        renderTabs();
+      }
+    });
+    g.tabs.addEventListener('dragend', () => {
       dragTab = null;
-      if (from < 0) return;
-      state.tabs.splice(from, 1);
-      state.tabs.splice(from < i ? i - 1 : i, 0, t);
-      renderTabs();
-      return;
-    }
-    const docs = dragItems.filter((it) => it.kind === 'doc').map((it) => it.path);
-    endDrag();
-    for (const p of docs) {
-      if ((await openDoc(p)) !== true) continue;
-      // Pôr o separador onde foi largado
-      const t = tabOf(state.path);
-      const from = state.tabs.indexOf(t);
-      state.tabs.splice(from, 1);
-      i = Math.min(from < i ? i - 1 : i, state.tabs.length);
-      state.tabs.splice(i, 0, t);
-      i++;
-      renderTabs();
-    }
-  });
-  els.tabs.addEventListener('dragend', () => {
-    dragTab = null;
-    clearTabDrop();
-    els.tabs.querySelectorAll('.dragging').forEach((n) => n.classList.remove('dragging'));
-  });
+      clearTabDrop();
+      g.tabs.querySelectorAll('.dragging').forEach((n) => n.classList.remove('dragging'));
+    });
+  }
   $('#newFolder').addEventListener('click', () => newFolder());
   $('#importBtn').addEventListener('click', () => showPopover($('#importBtn'), [
     { icon: 'i-file', label: t('app.importar.ficheirosMd'), run: () => els.importInput.click() },
@@ -8239,13 +8448,16 @@ ${clone.innerHTML}
     if (f) restoreZip(f);
   });
   els.imageInput.addEventListener('change', () => { uploadMedia([...els.imageInput.files], mediaTarget || editor); mediaTarget = null; els.imageInput.value = ''; });
-  els.title.addEventListener('focus', () => { if (!els.title.readOnly) els.title.select(); });
-  els.title.addEventListener('input', sizeTitle);
-  els.title.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); els.title.blur(); }
-    if (e.key === 'Escape') { e.preventDefault(); els.title.value = state.path ? nameOf(state.path) : ''; els.title.blur(); }
-  });
-  els.title.addEventListener('blur', commitTitle);
+  // (o nome na barra de cima e, com dois painéis, os dos cabeçalhos; els.title é o do painel com o foco)
+  for (const ti of [els.title, ...groups.map((g) => g.title)]) {
+    ti.addEventListener('focus', () => { if (!ti.readOnly) ti.select(); });
+    ti.addEventListener('input', sizeTitle);
+    ti.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); ti.blur(); }
+      if (e.key === 'Escape') { e.preventDefault(); ti.value = state.path ? nameOf(state.path) : ''; ti.blur(); }
+    });
+    ti.addEventListener('blur', () => { if (ti === els.title) commitTitle(); });
+  }
   els.favBtn.addEventListener('click', toggleFav);
   els.sortBtn.addEventListener('click', () => setSort(state.sort === 'recent' ? 'name' : 'recent'));
   $('#selectBtn').addEventListener('click', () => setSelectMode(!(state.selectMode || state.selected.size)));
@@ -8297,7 +8509,7 @@ ${clone.innerHTML}
     runAction(b.dataset.action);
   });
 
-  $('#conflictLoad').addEventListener('click', async () => {
+  for (const g of groups) g.conflictLoad.addEventListener('click', async () => {
     const p = state.path;
     store.del(DRAFT_PREFIX + p);
     state.dirty = false;
@@ -8305,7 +8517,7 @@ ${clone.innerHTML}
     await openDoc(p, { reload: true });
     toast(t('app.offline.versaoServidor'));
   });
-  $('#conflictKeep').addEventListener('click', async () => {
+  for (const g of groups) g.conflictKeep.addEventListener('click', async () => {
     showConflict(false);
     state.dirty = true;
     await saveNow({ force: true });
@@ -8342,13 +8554,14 @@ ${clone.innerHTML}
     if (document.visibilityState === 'visible') syncNow();
     else {
       if (state.dirty) saveNow();
-      if (side.dirty) saveSide();
+      saveOther();
     }
   });
   window.addEventListener('focus', syncNow);
   setInterval(syncNow, 20000);
   window.addEventListener('beforeunload', (e) => {
-    if (state.dirty || side.dirty) { if (state.dirty) saveNow(); if (side.dirty) saveSide(); e.preventDefault(); e.returnValue = ''; }
+    const other = Boolean(otherPath() && tabOf(otherPath())?.dirty);
+    if (state.dirty || other) { if (state.dirty) saveNow(); saveOther(); e.preventDefault(); e.returnValue = ''; }
   });
   // Atualizar os "há X minutos" da lista
   setInterval(() => { if (document.visibilityState === 'visible' && !els.search.value) renderList(); }, 60000);
@@ -8383,7 +8596,7 @@ ${clone.innerHTML}
       if (!state.path) setStatus('');
       else if (!state.dirty && !state.conflict) setStatus(t('app.offline.ligado'));
       if (state.dirty && !state.conflict) saveNow();
-      if (side.dirty) saveSide();
+      saveOther();
       syncOutbox().then(() => loadList()).then(() => { refreshTasksIfShown(); return prefetchOffline(); }).catch(() => {});
     } else {
       setStatus(t('app.estado.semLigacao'), 'error');
@@ -8473,17 +8686,23 @@ ${clone.innerHTML}
     if (saved && Array.isArray(saved.paths)) {
       state.tabs = [...new Set(saved.paths.filter(exists))].map((p) => Object.assign(newTab(p), { preview: previewTabs() && p === saved.preview }));
     }
+    // Com dois painéis da última vez, a nota do endereço pode ser a da direita (tinha o foco): à esquerda abre a que
+    // lá estava, e a do endereço volta à direita (ver restoreLayout)
+    const lado = wide.matches ? store.get(SIDE_KEY) : null;
+    let toRight = lado && Array.isArray(lado.paths) && (lado.space || '') === state.space && exists(fromHash) && lado.paths.includes(fromHash)
+      && !state.tabs.some((x) => x.path === fromHash) ? { path: fromHash, left: [saved && saved.active, state.tabs[0]?.path].find(exists) } : null;
+    if (toRight && !toRight.left) toRight = null;
     // Ao abrir: a nota do endereço (#Nota) ou a página de início (os separadores ficam na barra)
     // Sem nota no endereço: a página de início, ou a última nota (Definições → Editor e leitura)
     const last = !fromHash && pref.get('markton:ao-abrir') === 'ultima' ? [saved && saved.active, store.get('markton:ultimo'), state.tabs[0]?.path].find(exists) : null; // i18n: fixo (chave guardada)
     if (fromHash === '/definicoes' || fromHash.startsWith('/definicoes/')) await goSettings(fromHash.split('/')[2] || undefined);
     else if (fromHash === '/tarefas') await goTasks();
     else if (fromHash === '/ajuda/api' || fromHash.startsWith('/ajuda/api/')) await goHelp(fromHash.split('/')[3] || undefined);
+    else if (toRight && (await openDoc(toRight.left, { quiet: true })) !== false) { /* a do endereço vai para a direita */ }
     else if (exists(fromHash) && (await openDoc(fromHash, { quiet: true })) !== false) { /* aberta */ }
     else if (!last || (await openDoc(last, { quiet: true })) === false) showEmpty();
-    // Nota ao lado da última vez
-    const lado = store.get(SIDE_KEY);
-    if (lado && exists(lado.path) && lado.path !== state.path && wide.matches && !isCifrada(lado.path)) await openSide(lado.path, { mode: lado.mode === 'write' ? 'write' : 'read' });
+    // Os dois painéis da última vez
+    await restoreLayout(exists, toRight && state.path === toRight.left ? toRight.path : null);
     await handleLaunchParams();
     if (!els.body.classList.contains('offline')) syncOutbox().then(() => setTimeout(prefetchOffline, 1500)).catch(() => {});
     // a app abriu: o login pode voltar a mandar para cá quando já houver sessão (ver alreadyIn em login.js)

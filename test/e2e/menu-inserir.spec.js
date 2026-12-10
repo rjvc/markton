@@ -556,14 +556,14 @@ test('nota ao lado: o menu também abre no editor da direita', async ({ page, se
   await expect(page.locator('#docTitle')).toHaveValue('Esq');
   await page.locator('.seg button[data-mode="split"]').click();
   await page.locator('#preview a.wikilink', { hasText: 'Dir' }).click({ modifiers: ['Control'] });
-  await expect(page.locator('#sidePane')).toBeVisible();
-  await page.click('.side-seg button[data-side-mode="write"]');
-  await page.locator('#sideEditorHost .cm-content').click();
+  await expect(page.locator('#group2')).toBeVisible();
+  await page.click('#group2 .pane-seg button[data-mode="live"]');
+  await page.locator('#editorHost2 .cm-content').click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('\n/');
   await expect(menu(page)).toBeVisible();
   // junto ao cursor do editor da direita
-  const host = await box(page.locator('#sideEditorHost'));
+  const host = await box(page.locator('#editorHost2'));
   const m = await box(menu(page));
   expect(m.left).toBeGreaterThanOrEqual(host.left - 1);
   await page.keyboard.type('tarefa');
@@ -571,7 +571,7 @@ test('nota ao lado: o menu também abre no editor da direita', async ({ page, se
   await page.keyboard.type('Do lado direito');
   await expect.poll(() => contentOf(page, server, 'Dir'), { timeout: 8000 }).toBe('# Dir\n\n- [ ] Do lado direito');
   expect(await contentOf(page, server, 'Esq')).toBe('# Esq\n\nVer [[Dir]].\n');
-  await page.click('#sideClose');
+  await page.click('#paneClose2');
 });
 
 test('Definições → Editor e leitura: o menu / pode ser desligado (ligado por omissão) e fica memorizado', async ({ page, server }) => {

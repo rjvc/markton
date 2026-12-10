@@ -37,8 +37,17 @@ test('sem variáveis nem conta: modo de configuração; todas as páginas levam 
   const page = await c.get('/configurar');
   assert.equal(page.status, 200);
   assert.match(page.data, /configurar\.js/);
-  assert.equal((await c.get('/configurar.js')).status, 200);
-  assert.equal((await c.get('/style.css')).status, 200);
+  // tudo o que a página do assistente carrega (scripts, folhas de estilo, ícones) e as fontes do style.css: 200
+  const pedidos = [...page.data.matchAll(/<(?:script\b[^>]*\ssrc|link\b[^>]*\shref)="(\/[^"]*)"/g)].map((m) => m[1]);
+  pedidos.push(...[...(await c.get('/style.css')).data.matchAll(/url\((\/vendor\/fonts\/[^)]+)\)/g)].map((m) => m[1]));
+  assert.ok(pedidos.includes('/i18n/en.js') && pedidos.includes('/i18n/pt-PT.js') && pedidos.includes('/js/configurar.js'), pedidos.join(' '));
+  for (const p of [...pedidos, '/manifest.webmanifest', '/icons/icon-192.png']) assert.equal((await c.get(p)).status, 200, p);
+  // e só isso: a lista é explícita (a app, o login, as partilhas e o service worker levam ao assistente)
+  for (const p of ['/app.js', '/login.js', '/share.html', '/js/share.js', '/js/markdown.js', '/sw.js', '/configurar.js']) {
+    const r = await c.get(p);
+    assert.equal(r.status, 302, p);
+    assert.equal(r.headers.get('location'), '/configurar', p);
+  }
   for (const [m, p] of [['GET', '/api/docs'], ['GET', '/api/session'], ['POST', '/api/login'], ['GET', '/api/v1/docs'], ['POST', '/mcp']]) {
     const r = await c.request(m, p, { json: m === 'POST' ? {} : undefined });
     assert.equal(r.status, 503, `${m} ${p}`);
@@ -113,7 +122,7 @@ test('o assistente de ponta a ponta pela API: código, conta, sessão; depois as
 
   async function semAssistente(base, comSessao, label) {
     const x = client(base);
-    for (const p of ['/configurar', '/configurar.html', '/configurar.js', '/api/configurar/estado']) assert.equal((await x.get(p)).status, 404, `${label}: GET ${p}`);
+    for (const p of ['/configurar', '/configurar.html', '/js/configurar.js', '/api/configurar/estado']) assert.equal((await x.get(p)).status, 404, `${label}: GET ${p}`);
     for (const p of ['/api/configurar/codigo', '/api/configurar/conta']) assert.equal((await x.post(p, { codigo, user: 'x', pass: 'y'.repeat(20) })).status, 404, `${label}: POST ${p}`);
     // com sessão também
     for (const p of ['/configurar', '/api/configurar/estado']) assert.equal((await comSessao.get(p)).status, 404, `${label}: com sessão ${p}`);
@@ -188,7 +197,7 @@ test('com AUTH_USER e AUTH_PASS definidos: não há assistente (nem código nos 
   assert.equal(codigosNoLog(srv), 0);
   assert.doesNotMatch(srv.output(), /there is no account yet/);
   const c = client(srv.url);
-  for (const p of ['/configurar', '/configurar.html', '/configurar.js', '/api/configurar/estado']) assert.equal((await c.get(p)).status, 404, p);
+  for (const p of ['/configurar', '/configurar.html', '/js/configurar.js', '/api/configurar/estado']) assert.equal((await c.get(p)).status, 404, p);
   assert.equal((await c.post('/api/configurar/codigo', { codigo: 'ABCD-EFGH-JKLM' })).status, 404);
   assert.equal((await c.post('/api/configurar/conta', { user: 'x', pass: 'y'.repeat(20) })).status, 404);
   assert.equal((await c.get('/')).headers.get('location'), '/login');
