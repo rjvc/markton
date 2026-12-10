@@ -54,12 +54,7 @@
     await render();
   }
 
-  docEl.addEventListener('click', async (e) => {
-    const b = e.target.closest('.code-copy');
-    if (!b) return;
-    try { await navigator.clipboard.writeText(b.closest('.code-block').querySelector('pre code').textContent); b.textContent = t('comum.copiado'); } catch { b.textContent = t('comum.falhou'); }
-    setTimeout(() => { b.textContent = t('comum.copiar'); }, 1500);
-  });
+  MarktonMarkdown.bindCodeCopy(docEl);
   document.getElementById('pubTheme').addEventListener('click', () => { applyTheme(isDark() ? 'light' : 'dark'); if (content) render(); });
   document.getElementById('pubPrint').addEventListener('click', () => window.print());
   applyTheme(isDark() ? 'dark' : 'light');
