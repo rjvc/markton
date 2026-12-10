@@ -257,6 +257,18 @@ curl http://localhost:3000/healthz   # ok
 
 To define the account with variables instead, set both `AUTH_USER` and `AUTH_PASS` in *Environment Variables* before deploying. Installs made before the wizard existed keep working unchanged: they have `AUTH_USER` set and the password Coolify generated then (`SERVICE_PASSWORD_MARKTON`), which is still used when `AUTH_USER` is set and `AUTH_PASS` is empty.
 
+### Keep the data on a volume
+
+Everything Markton stores (the account, the notes, the settings) lives in `/data`. In a container, `/data` must be a named volume or a folder on the host, or the next deploy starts with it empty: the setup wizard opens again and the notes are gone.
+
+- **Docker**: `-v markton_data:/data` on `docker run`.
+- **Compose**: the `markton_data` volume, as in both Compose files of this repository.
+- **Coolify**: the Docker Compose build pack, which is what Coolify detects in this repository. With the Dockerfile build pack, add a volume under *Persistent Storage* with the destination path `/data`.
+
+Markton checks this on every start (on Linux, inside a container). It reads `/proc/self/mountinfo` and looks at the mount that holds `/data`. That mount counts as persistent if it's a named volume or a host folder. It doesn't count if nothing is mounted there (the container's own layer), or if it's an anonymous volume (what the Dockerfile's `VOLUME /data` gives when nothing is mounted, and a new container doesn't reuse it), a `tmpfs` or a Kubernetes `emptyDir`. The container is recognised by `/.dockerenv`, `/run/.containerenv`, `/proc/1/cgroup` or an `overlay` root. Outside a container, and on Windows or macOS, there's no check.
+
+When the data isn't on a persistent volume, the log shows a warning on every start, and so does *Settings → Data and backup*. Before an account exists, the setup wizard won't create it: it explains how to fix the volume, and only goes on with an explicit **Continue for testing only: data will be lost on the next deploy**. That choice is saved in `/data` itself, so after the next deploy the wizard asks again. `ALLOW_EPHEMERAL_DATA=true` skips the question (for tests and CI); the warnings stay.
+
 ## Run from source
 
 Markton needs Node.js 22.9 or newer, and `git` only for the automatic backup. The server has no production dependencies, so it runs straight from a clone:
@@ -311,6 +323,7 @@ Markton is configured with environment variables (a `.env` file next to `server.
 | `API_REQUESTS_PER_MIN` | `120` | Requests per minute for each API token (API and MCP) |
 | `API_MB_PER_MIN` | `20` | MB each API token may send per minute (at least `5`, the largest note) |
 | `DISK_MIN_MB` | `256` | Below this much free disk space, agents can't write (`507`); the app still saves (`0` = no limit) |
+| `ALLOW_EPHEMERAL_DATA` | | `true` lets the setup wizard create the account even when `/data` is not on a persistent volume (for tests and CI). The log and the app still warn (see [Keep the data on a volume](#keep-the-data-on-a-volume)) |
 | `ALLOW_NO_AUTH` | | `true` starts without a password, **only** on a machine you trust with no outside access. The API and MCP are off, the log and the app warn, and the server only answers requests for `localhost` or `PUBLIC_URL` |
 
 The password can also be changed in the app (**Settings → Account and security → Change password**): it is then stored as a scrypt hash in the data folder and wins over `AUTH_PASS`. Forgot it? Set `AUTH_USER` and a new `AUTH_PASS` on the server and restart: the password set in the app (or in the setup wizard) is forgotten, and the one in the environment works. To start over with the wizard instead, stop the server, delete `.markton-password.json` from the data folder and start it without `AUTH_USER` and `AUTH_PASS`: the notes stay, and the two-step verification, sessions and remembered devices of the old account are forgotten when the new account is created.

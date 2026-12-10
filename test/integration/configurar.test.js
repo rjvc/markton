@@ -54,7 +54,9 @@ test('sem variáveis nem conta: modo de configuração; todas as páginas levam 
     assert.equal(r.data.configurar, '/configurar');
     assert.match(r.data.error, /ainda não está configurado/);
   }
-  assert.deepEqual((await c.get('/api/configurar/estado')).data, { passo: 'codigo', passMin: 12 });
+  const estado = (await c.get('/api/configurar/estado')).data;
+  assert.deepEqual({ ...estado, dados: undefined }, { passo: 'codigo', passMin: 12, dados: undefined });
+  assert.equal(estado.dados.bloqueado, false); // (o volume: test/integration/configurar-dados.test.js)
   // (de outro site não se tenta o código)
   const fora = await c.post('/api/configurar/codigo', { codigo: 'X' }, { headers: { Origin: 'https://mau.example' } });
   assert.equal(fora.status, 403);
