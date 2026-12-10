@@ -1,0 +1,24 @@
+# Text files are stored and checked out with LF on every platform, whatever core.autocrlf says. Several tests read
+# files from the repository (LICENSE, README.md, test/fixtures/) and expect \n; a Windows checkout with
+# core.autocrlf=true would otherwise turn them into \r\n.
+* text=auto eol=lf
+
+# Binary files: never converted or diffed as text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.avif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.wasm binary
+*.onnx binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.tgz binary

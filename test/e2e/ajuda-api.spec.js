@@ -2,7 +2,8 @@
 // A página «API e MCP» (#/ajuda/api): índice, configuração de cada cliente pronta a copiar, Testar ligação,
 // capacidades e a referência completa, gerada do que o servidor serve (/api/v1/openapi.json).
 const { devices } = require('@playwright/test');
-const { isolatedTest: test, expect, loginOk, openSettings, PASS, USER } = require('./fixtures');
+const { ownServerTest, expect, loginOk, openSettings, PASS, USER } = require('./fixtures');
+const test = ownServerTest();
 
 // Servidor só deste ficheiro: testar um token errado conta como tentativa falhada (5 fecham a API à rede),
 // e o atalho da página de início depende de haver ou não tokens.

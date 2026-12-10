@@ -1,10 +1,11 @@
 'use strict';
 // Vistas num espaço que não é o principal: as notas e as tarefas são só as desse espaço. Uma vista «type: tasks» num
 // espaço chegou a listar as tarefas do principal (a app pedia /api/tarefas sem o espaço ativo).
-// Servidor à parte (os espaços são configuração do servidor), mas pode ser o mesmo de outros ficheiros que também o
-// usam (ex.: espacos.spec.js): por isso o espaço, a pasta e as tarefas daqui têm nomes só deles, as contas do
-// principal só olham para o que é daqui, e no fim tudo é apagado (o espaço, a pasta e o lixo).
-const { isolatedTest: test, expect, loginOk, USER, PASS } = require('./fixtures');
+// Servidor próprio: os espaços são configuração do servidor e mudavam o que os outros ficheiros veem. Mesmo assim, o
+// espaço, a pasta e as tarefas daqui têm nomes só deles, as contas do principal só olham para o que é daqui, e no fim
+// tudo é apagado (o espaço, a pasta e o lixo).
+const { ownServerTest, expect, loginOk, USER, PASS } = require('./fixtures');
+const test = ownServerTest();
 
 test.describe.configure({ mode: 'serial' });
 

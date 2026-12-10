@@ -1,14 +1,9 @@
 'use strict';
-// Servidor próprio: muda a password
-const { isolatedTest: test, expect, login, loginOk, logoutUi, USER, PASS } = require('./fixtures');
+// Servidor próprio: muda a password (e, se falhar a meio, a password nova não chega aos outros ficheiros)
+const { ownServerTest, expect, login, loginOk, logoutUi, USER, PASS } = require('./fixtures');
+const test = ownServerTest();
 
 const NOVA = 'uma-frase-nova-comprida';
-// o servidor isolado é partilhado pelos outros testes isolados do mesmo worker: repõe a password
-test.afterAll(async ({ request, server }) => {
-  const h = { headers: { Origin: server.base } };
-  const r = await request.post(server.base + '/api/login', { data: { user: USER, pass: NOVA }, ...h });
-  if (r.ok()) await request.post(server.base + '/api/seguranca/password', { data: { atual: NOVA, nova: PASS }, ...h });
-});
 
 test('definições: mudar a password na app (validação, password atual, sessão continua, entrar com a nova)', async ({ page, server }) => {
   await loginOk(page, server);

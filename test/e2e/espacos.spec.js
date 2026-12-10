@@ -5,7 +5,8 @@
 // O seletor no topo da barra lateral troca de espaço; o gestor de espaços cria, edita, apaga, une e ordena.
 // Servidor próprio: os espaços são configuração do servidor e mudavam o que os outros ficheiros veem.
 const { devices } = require('@playwright/test');
-const { isolatedTest: test, expect, loginOk, openSettings, USER, PASS } = require('./fixtures');
+const { ownServerTest, expect, loginOk, openSettings, USER, PASS } = require('./fixtures');
+const test = ownServerTest();
 const C = require('../../public/js/cifra.js');
 
 test.describe.configure({ mode: 'serial' });

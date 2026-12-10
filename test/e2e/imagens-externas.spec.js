@@ -1,7 +1,8 @@
 'use strict';
 // Imagens de outros sites nas notas: sempre, pedir (botão no lugar da imagem; por omissão) ou nunca.
 // Servidor próprio: a opção vale para a app inteira e mudava o que os outros ficheiros veem.
-const { isolatedTest: test, expect, loginOk, USER, PASS } = require('./fixtures');
+const { ownServerTest, expect, loginOk, USER, PASS } = require('./fixtures');
+const test = ownServerTest();
 
 test.describe.configure({ mode: 'serial' });
 

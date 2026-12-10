@@ -163,23 +163,28 @@ test('ALTO: restaurar do lixo só aceita o destino pedido (ou «(restaurado)») 
   await page.goto(server.base + '/');
   await page.click('#accountBtn');
   await page.click('.popover button:has-text("Lixo")');
-  for (const [resposta, porque] of [
+  // Uma só rota para as três respostas. Tirar a rota (unrouteAll) e pô-la de novo em cada volta desligava e voltava a
+  // ligar a interceção, e de vez em quando (cerca de 1 em 10 com os 2 workers da CI) o pedido da volta seguinte
+  // chegava ao servidor verdadeiro, que repunha a nota a sério («Reposto.» em vez da recusa).
+  let resposta = null;
+  const enviados = [];
+  await page.route((u) => u.pathname === '/api/lixo/restaurar', async (route) => {
+    const body = route.request().postDataJSON() || {};
+    if (body.cifradas) { enviados.push(body); return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); }
+    return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'x', cifrada: true, ...resposta }) });
+  });
+  for (const [r, porque] of [
     [{ destino: X, cifradas: [{ de: P, para: X, content: fileP, updated: 0 }] }, 'destino inesperado'],
     [{ destino: `${P} (restaurado)`, cifradas: [{ de: X, para: `${P} (restaurado)`, content: fileX, updated: 0 }] }, 'não faz parte'],
     [{ destino: `${P} (restaurado)`, cifradas: [{ de: P, para: `${P} (restaurado)`, content: fileX, updated: 0 }] }, 'é de']
   ]) {
-    const enviados = [];
-    await page.route((u) => u.pathname === '/api/lixo/restaurar', async (route) => {
-      const body = route.request().postDataJSON() || {};
-      if (body.cifradas) { enviados.push(body); return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }); }
-      return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'x', cifrada: true, ...resposta }) });
-    });
+    resposta = r;
     await page.click('.trash-item:has-text("Cofre") .btn:has-text("Restaurar")');
     await expect(toast(page)).toContainText('Recusado: nada mudou');
     await expect(toast(page)).toContainText(porque);
     expect(enviados).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
   }
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   expect(await decifrado(page, server, X)).toContain('NOTA-X');
 });
 

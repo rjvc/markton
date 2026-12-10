@@ -1,6 +1,7 @@
 'use strict';
 // Servidor próprio: estes testes ligam a verificação em dois passos, que ficaria ligada para os outros ficheiros
-const { isolatedTest: test, expect, login, loginOk, openSettings, logoutUi, PASS } = require('./fixtures');
+const { ownServerTest, expect, login, loginOk, openSettings, logoutUi, PASS } = require('./fixtures');
+const test = ownServerTest();
 const totp = require('../../lib/totp');
 
 test.describe.configure({ mode: 'serial' });

@@ -3,9 +3,12 @@
 // sessionStorage) passa para markton:* sem se perder nada, e os contadores das notas cifradas (a defesa contra a
 // reposição de versões antigas) continuam a valer. As notas cifradas pela Folha (versões 1 e 2, ficheiros gerados
 // pelo servidor da Folha, em test/fixtures/dados-folha) abrem no browser e, ao gravar, passam ao cabeçalho do Markton.
+// Servidor próprio: o login daqui não pode depender do que outros ficheiros fizeram ao servidor (com o do
+// security.spec.js, que liga a verificação em dois passos, ficava à espera do código).
 const fs = require('fs');
 const path = require('path');
-const { isolatedTest: test, expect, loginOk } = require('./fixtures');
+const { ownServerTest, expect, loginOk } = require('./fixtures');
+const test = ownServerTest();
 const C = require('../../public/js/cifra.js');
 const F = require('../fixtures/dados-folha.json');
 

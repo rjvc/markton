@@ -166,6 +166,13 @@ test('vista Tarefas: junta as tarefas de todas as notas, por data ou por nota, c
 });
 
 test('marcar uma tarefa como feita altera a nota, com histórico; se a nota mudou, não mexe', async ({ page, server }) => {
+  // Os pedidos da vista Tarefas que vão a caminho (ver «a nota mudou noutro sítio», mais abaixo)
+  const vista = (u) => u.pathname === '/api/tarefas';
+  const aCaminho = new Set();
+  const seguros = new Set();
+  page.on('request', (r) => { if (vista(new URL(r.url()))) aCaminho.add(r); });
+  page.on('requestfinished', (r) => aCaminho.delete(r));
+  page.on('requestfailed', (r) => aCaminho.delete(r));
   await loginOk(page, server);
   await page.goto(server.base + '/#/tarefas');
   await expect(tasksPage(page)).toBeVisible();
@@ -198,10 +205,21 @@ test('marcar uma tarefa como feita altera a nota, com histórico; se a nota mudo
 
   // a nota mudou noutro sítio (a tarefa já não está nessa linha): avisa, não altera nada e atualiza a lista
   const changed = '# Projeto\n\nUma linha nova.\n\n' + PROJETO().split('\n').slice(2).join('\n').replace('Arrumar a secretária', 'Arrumar a secretária e a estante');
+  // A app atualiza a vista sozinha (syncNow: de 20 em 20 s e ao ganhar o foco, e ao abrir a vista). Se a lista nova
+  // chegar entre a mudança e o clique, o clique já é na tarefa nova e não há conflito para provar (falhava de vez em
+  // quando com os 2 workers da CI). Por isso: os GET /api/tarefas novos ficam à espera até o aviso aparecer; os que já
+  // iam a caminho antes disso acabam antes da mudança (o servidor, mais lento com a carga, podia ler a nota já mudada);
+  // e força-se aqui uma atualização (o foco), para o teste passar sempre pelo caso em que ela chega antes do clique.
+  let soltar;
+  const segura = new Promise((r) => { soltar = r; });
+  await page.route(vista, async (route) => { seguros.add(route.request()); await segura; await route.continue(); });
+  await expect.poll(() => [...aCaminho].filter((r) => !seguros.has(r)).length).toBe(0);
   const cur = await (await page.request.get(server.base + '/api/docs/' + encodeURIComponent(`${F}/Sub/Projeto`), h(server))).json();
   await page.request.put(server.base + '/api/docs/' + encodeURIComponent(`${F}/Sub/Projeto`), { data: { content: changed, baseUpdated: cur.updated }, ...h(server) });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await row(page, 'Arrumar a secretária').locator('.task-box').click(); // click e não check: a app desfaz a marca (a nota mudou), e o check falha se isso acontecer antes de ele confirmar
   await expect(page.locator('#toast')).toContainText('A nota mudou entretanto');
+  soltar(); // a rota fica até ao fim do teste: tirá-la agora despachava ela própria os pedidos que estavam seguros
   await expect(row(page, 'Arrumar a secretária e a estante')).toHaveCount(1);
   await expect(row(page, 'Arrumar a secretária e a estante').locator('.task-box')).not.toBeChecked();
   expect(await contentOf(page, server, 'Sub/Projeto')).toBe(changed);

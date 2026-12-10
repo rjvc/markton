@@ -12,10 +12,27 @@ async function serverFixture({}, use) {
 // Um servidor por worker, com dados próprios (partilhado pelos ficheiros que correm nesse worker)
 const test = base.test.extend({ server: [serverFixture, { scope: 'worker' }] });
 
-// Servidor só para um ficheiro: para testes que deixam o servidor num estado que estraga os outros
-// (ex.: a verificação em dois passos ligada faz o loginOk dos outros ficheiros ficar à espera do código).
-// Definições diferentes do fixture de worker fazem o Playwright usar um worker (e um servidor) à parte.
-const isolatedTest = test.extend({ server: [serverFixture, { scope: 'worker' }] });
+// Servidor só para um ficheiro: para testes que deixam o servidor num estado que estraga os outros (a verificação em
+// dois passos ligada faz o loginOk dos outros ficheiros ficar à espera do código; outra password, tokens, espaços,
+// opções da app inteira). Cada ficheiro chama esta função uma vez, no topo: `const test = ownServerTest();`.
+// Porquê uma função: o Playwright põe no mesmo worker (e portanto no mesmo servidor de worker) os ficheiros cujos
+// fixtures de worker são as mesmas funções. Um só test.extend partilhado por estes ficheiros dava um servidor ao grupo
+// todo, não a cada um: com os 2 workers da CI, o vinda-da-folha.spec.js correu depois do security.spec.js no mesmo
+// servidor, com a verificação em dois passos ligada, e o login ficou à espera do código. Aqui cada chamada cria uma
+// função nova, e portanto um worker e um servidor só desse ficheiro; e se dois ficheiros chegarem a partilhar o
+// servidor (uma versão do Playwright que os agrupe de outra maneira), o primeiro teste do segundo falha logo e diz porquê.
+const donoDoServidor = new WeakMap();
+function ownServerTest() {
+  return test.extend({
+    server: [async ({}, use) => serverFixture({}, use), { scope: 'worker' }],
+    servidorSoDesteFicheiro: [async ({ server }, use, testInfo) => {
+      if (!donoDoServidor.has(server)) donoDoServidor.set(server, testInfo.file);
+      const dono = donoDoServidor.get(server);
+      if (dono !== testInfo.file) throw new Error(`o servidor próprio de ${dono} está a ser usado também por ${testInfo.file}`);
+      await use();
+    }, { auto: true }],
+  });
+}
 
 async function login(page, server, { pass = PASS } = {}) {
   await page.goto(server.base + '/login');
@@ -53,4 +70,4 @@ async function logoutUi(page) {
   await page.click('.popover button:has-text("Terminar sessão")');
 }
 
-module.exports = { test, isolatedTest, expect: base.expect, login, loginOk, deleteTwice, openSettings, logoutUi, USER, PASS };
+module.exports = { test, ownServerTest, expect: base.expect, login, loginOk, deleteTwice, openSettings, logoutUi, USER, PASS };
