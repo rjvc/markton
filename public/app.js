@@ -7476,7 +7476,13 @@ ${clone.innerHTML}
 
   // Nota do dia: Diário/AAAA-MM-DD, a partir do modelo "Nota do dia" (ou "Diário"), se existir.
   // `day` (AAAA-MM-DD) é o dia escolhido no calendário: as datas do modelo são as desse dia; a hora é a de agora
+  // O botão «Nota do dia» e o Alt+H funcionam desde o início, mas a nota do dia depende da lista (a nota que já existe
+  // e o modelo «Nota do dia») e da configuração (a pasta do diário e o modelo escolhido): um clique antes de o arranque
+  // as ler criava a nota com o modelo por omissão, ou noutra pasta. Espera-se por elas.
+  let markListReady;
+  const listReady = new Promise((resolve) => { markListReady = resolve; });
   async function dailyNote(day) {
+    await listReady;
     const now = new Date();
     if (day) { const [y, m, d] = day.split('-').map(Number); now.setFullYear(y, m - 1, d); }
     const name = day || isoDate(now);
@@ -8440,10 +8446,12 @@ ${clone.innerHTML}
     try {
       await loadList();
     } catch (e) {
+      markListReady(); // (sem lista: a nota do dia faz o que pode, em vez de ficar à espera para sempre)
       if (e.status !== 401) setStatus(t('app.arranque.erroLista'), 'error');
       return;
     }
     await configReady;
+    markListReady();
     if (startHash && startHash.space === null && startHash.p && !startHash.p.startsWith('/') && state.allDocs.some((d) => d.path === startHash.p)) {
       const sp = spaceOfPath(startHash.p);
       if (sp !== state.space) { state.space = sp; applyScope(); renderList(); }
