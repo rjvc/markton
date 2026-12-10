@@ -142,7 +142,7 @@ test('fechar: ✕, botão do meio e Alt+W; o vizinho fica ativo', async ({ page,
   await expect(page.locator('#docTabsBar')).toBeHidden();
   await expect(page.locator('#docTitle')).toHaveValue('');
   await expect(page.locator('#startPage')).toBeVisible();
-  await expect(page.locator('.workspace')).toBeHidden();
+  await expect(page.locator('#workspace')).toBeHidden();
 });
 
 test('atalhos Alt+número, menu do botão direito e separadores repostos ao recarregar', async ({ page, server }) => {

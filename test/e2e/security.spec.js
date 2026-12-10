@@ -38,7 +38,7 @@ test('login com app autenticadora', async ({ page, server }) => {
   await page.fill('#code', '000000');
   await expect(page.locator('#mfaErrorText')).toHaveText('Código incorreto.');
   await page.fill('#code', totp.totp(secret));
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
 });
 
 test('adicionar passkey e entrar com ela (autenticador virtual)', async ({ page, server }) => {
@@ -51,7 +51,7 @@ test('adicionar passkey e entrar com ela (autenticador virtual)', async ({ page,
   await login(page, server);
   await page.waitForSelector('#mfaForm');
   await page.fill('#code', totp.totp(secret, Date.now() + 30000));
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   await openSettings(page, 'seguranca');
   await page.click('.sec-sub .btn:has-text("Adicionar passkey")');
   await page.fill('#dialogInput', PASS);
@@ -66,7 +66,7 @@ test('adicionar passkey e entrar com ela (autenticador virtual)', async ({ page,
   await page.click('#submit');
   await expect(page.locator('#passkeyBtn')).toBeVisible();
   await page.click('#passkeyBtn');
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   await openSettings(page, 'sessoes');
   await expect(page.locator('.sec-row').filter({ hasText: 'esta sessão' })).toContainText('com passkey');
 });
@@ -85,7 +85,7 @@ test('código de recuperação e terminar a sessão de outro dispositivo', async
   await page.click('#useRecovery');
   await page.fill('#code', codes[1]);
   await page.click('#codeSubmit');
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   await openSettings(page, 'seguranca');
   await expect(page.locator('.sec-row').filter({ hasText: 'Códigos de recuperação' })).toContainText('8 por usar');
   await openSettings(page, 'sessoes');
@@ -113,7 +113,7 @@ test('lembrar este dispositivo: depois de sair, entra só com a passkey (biometr
   await page.click('#useRecovery');
   await page.fill('#code', codes[2]);
   await page.click('#codeSubmit');
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   // regista a passkey deste "dispositivo"
   await openSettings(page, 'seguranca');
   await page.click('.sec-sub .btn:has-text("Adicionar passkey")');
@@ -130,7 +130,7 @@ test('lembrar este dispositivo: depois de sair, entra só com a passkey (biometr
   await expect(page.locator('#unlockView')).toBeVisible();
   await expect(page.locator('#loginForm')).toBeHidden();
   await page.click('#unlockBtn');
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   await openSettings(page, 'sessoes');
   await expect(page.locator('.sec-row').filter({ hasText: 'esta sessão' })).toContainText('dispositivo lembrado');
   // sem biometria (utilizador não verificado) é recusado

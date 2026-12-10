@@ -9,7 +9,7 @@ test('login: erro com password errada e entrada sem diálogos nativos', async ({
   await expect(page.locator('#errorText')).toHaveText('Utilizador ou password incorretos.');
   await page.fill('#pass', 'password-de-teste-longa');
   await page.click('#submit');
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   // abre na página de início
   await expect(page.locator('#startPage')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

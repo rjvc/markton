@@ -106,11 +106,12 @@ for (const width of [320, 390, 1024]) {
     if (width >= 960) {
       await open(page, server, 'Outra');
       await page.locator('#preview a.wikilink', { hasText: 'Proposta' }).click({ modifiers: ['Control'] });
-      await expect(page.locator('#sideName')).toHaveText('Proposta');
-      await expect(page.locator('#sidePreview dl.props dd')).toHaveText(['—', 'ACME', '15 dez 2026', '—', 'Não', '#cliente #proposta']);
-      await expectRows(page, '#sidePreview dl.props dt', '#sidePreview dl.props dd', { count: 6 });
-      await page.click('#sideClose');
-      await expect(page.locator('#sidePane')).toBeHidden();
+      await expect(page.locator('#paneTitle2')).toHaveValue('Proposta');
+      await page.click('#group2 .pane-seg button[data-mode="read"]');
+      await expect(page.locator('#preview2 dl.props dd')).toHaveText(['—', 'ACME', '15 dez 2026', '—', 'Não', '#cliente #proposta']);
+      await expectRows(page, '#preview2 dl.props dt', '#preview2 dl.props dd', { count: 6 });
+      await page.click('#paneClose2');
+      await expect(page.locator('#group2')).toBeHidden();
     }
 
     // --- texto formatado, com o modo já ligado ao abrir a página (é assim que fica memorizado): a nota abre-se com

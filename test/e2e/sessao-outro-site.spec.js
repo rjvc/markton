@@ -20,7 +20,7 @@ test('com sessão válida, abrir a app vindo de outro site entra direto (e na no
   page.on('request', (r) => { if (/\/api\/login\/(passkey|codigo)|\/api\/login$/.test(new URL(r.url()).pathname)) prompts.push(r.url()); });
 
   await openFromElsewhere(page, server, server.base + '/');
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   expect(new URL(page.url()).pathname).toBe('/');
 
   await openFromElsewhere(page, server, server.base + '/#' + encodeURIComponent('Vinda de fora'));

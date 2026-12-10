@@ -373,16 +373,16 @@ mark { background: var(--mark-bg); color: inherit; border-radius: 2px; padding: 
 .status.error::before { background: var(--danger); }
 @keyframes pulse { 50% { opacity: .35; } }
 
-.seg { display: flex; gap: 2px; }
-.seg button {
+.seg, .pane-seg { display: flex; gap: 2px; }
+:is(.seg, .pane-seg) button {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px;
   border: 0; border-radius: 7px 7px 0 0; background: transparent; color: var(--graphite); font-size: 13px;
 }
-.seg button span { display: none; }
-.seg button { transition: background-color .15s, color .15s; }
-.seg button:hover { color: var(--ink); }
-.seg button[aria-pressed="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--nib); }
-.seg svg { width: 17px; height: 17px; }
+:is(.seg, .pane-seg) button span { display: none; }
+:is(.seg, .pane-seg) button { transition: background-color .15s, color .15s; }
+:is(.seg, .pane-seg) button:hover { color: var(--ink); }
+:is(.seg, .pane-seg) button[aria-pressed="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--nib); }
+:is(.seg, .pane-seg) svg { width: 17px; height: 17px; }
 .only-wide { display: none !important; }
 
 .menu-wrap { position: relative; }
@@ -479,8 +479,8 @@ mark { background: var(--mark-bg); color: inherit; border-radius: 2px; padding: 
 /* Espaço de trabalho */
 .workspace { flex: 1; min-height: 0; display: flex; }
 .pane { min-width: 0; min-height: 0; flex: 1; display: none; }
-body[data-view="write"] .editor-pane,
-body[data-view="read"] .preview-pane { display: flex; }
+.group[data-view="write"] .editor-pane,
+.group[data-view="read"] .preview-pane { display: flex; }
 .editor-pane { flex-direction: column; background: var(--sheet); }
 /* Barra de formatação. No computador é fixa e fina, por cima do editor; num ecrã de toque, ou com a lista em gaveta
    (.docked), fica por cima do teclado, a toda a largura, e desliza na horizontal */
@@ -569,8 +569,8 @@ body.kb-open .slash-menu.docked { padding-bottom: 4px; }
 /* A folha de leitura: o elemento central do desenho */
 .preview-pane { flex-direction: column; overflow-y: auto; padding: 0; background: var(--sheet); }
 /* O HTML de uma nota não sai da sua área: nem com position: fixed consegue tapar o resto da app */
-.preview-pane, .side-scroll, .cm-lp-block, .public-main { contain: paint; }
-@media print { .preview-pane, .side-scroll, .cm-lp-block, .public-main { contain: none; } }
+.preview-pane, .cm-lp-block, .public-main { contain: paint; }
+@media print { .preview-pane, .cm-lp-block, .public-main { contain: none; } }
 .sheet {
   flex: none; width: 100%; max-width: var(--measure, 780px); margin: 0 auto; min-height: 100%;
   padding: 26px 20px calc(60px + env(safe-area-inset-bottom, 0px));
@@ -700,8 +700,8 @@ dialog input:focus { outline: none; border-color: var(--nib); box-shadow: 0 0 0 
 /* Tablet e desktop */
 @media (min-width: 640px) {
   .seg button span { display: inline; }
-  .seg:not(.side-seg) svg { display: none; }
-  .seg:not(.side-seg) button { padding: 0 9px; }
+  .seg svg { display: none; }
+  .seg button { padding: 0 9px; }
   .sheet { padding: 44px 48px 80px; }
 }
 @media (min-width: 960px) {
@@ -711,11 +711,11 @@ dialog input:focus { outline: none; border-color: var(--nib); box-shadow: 0 0 0 
   body.sidebar-collapsed .drawer { display: none; }
   body:not(.info-open) .scrim { display: none; }
   .bar { padding: 0 11px 0 15px; }
-  body[data-view="split"] .editor-pane,
-  body[data-view="split"] .preview-pane { display: flex; }
-  body[data-view="split"] .editor-pane { flex: 0 0 var(--split, 50%); }
-  body[data-view="split"] .preview-pane { flex: 1 1 0; }
-  body[data-view="split"] .splitter { display: block; }
+  .group[data-view="split"] .editor-pane,
+  .group[data-view="split"] .preview-pane { display: flex; }
+  .group[data-view="split"] .editor-pane { flex: 0 0 var(--split, 50%); }
+  .group[data-view="split"] .preview-pane { flex: 1 1 0; }
+  .group[data-view="split"] .splitter { display: block; }
 }
 /* Substituir em todas as notas */
 .replace-panel { width: min(760px, calc(100vw - 22px)); }
@@ -743,33 +743,45 @@ dialog input:focus { outline: none; border-color: var(--nib); box-shadow: 0 0 0 
 .rep-line ins { background: color-mix(in srgb, #2a2 20%, transparent); text-decoration: none; }
 .rep-more { padding-left: 22px; font-size: 11px; color: var(--graphite); }
 
-/* Nota ao lado (só em ecrãs largos) */
-.side-pane { display: none; }
+/* Painéis: um só, ou dois lado a lado (só em ecrãs largos). Cada um tem os seus separadores, o seu cabeçalho
+   (nome, estado da gravação e modo) e a sua nota; a barra de formatação, a de cima e os atalhos são do que tem o foco */
+.groups { flex: 1; min-height: 0; display: flex; }
+.group { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--sheet); }
+.group[hidden] { display: none; }
+body.at-page .groups { flex: none; }
+.pane-head { display: none; }
 @media (min-width: 960px) {
-  body.has-side .side-pane { display: flex; flex-direction: column; flex: 0 0 var(--side, 45%); min-width: 0; border-left: 1px solid var(--rule-strong); background: var(--sheet); }
-  body.has-side[data-view="split"] .preview-pane, body.has-side .splitter { display: none !important; }
-  body.has-side[data-view="split"] .editor-pane { flex: 1 1 0; }
-  body.has-side .seg button[data-mode="split"], body.has-side #syncBtn { display: none !important; }
+  body.split .group + .group { border-left: 1px solid var(--rule-strong); }
+  /* o cabeçalho de cima deixa o nome e o modo aos cabeçalhos dos painéis (e o «Ambos» não cabe em meio ecrã) */
+  body.split .bar .title-wrap { visibility: hidden; }
+  body.split .bar > .mode-seg, body.split #syncBtn { display: none !important; }
+  body.split.at-page .groups { display: none; }
+  body.split .pane-head {
+    flex: none; display: flex; align-items: center; gap: 6px; min-height: 39px; padding: 0 6px 0 7px;
+    border-bottom: 1px solid var(--rule); background: var(--sheet);
+  }
+  body.split.at-page .pane-head { display: none; }
+  /* o painel com o foco: a linha de cor por cima do cabeçalho e o separador ativo marcado; o outro fica mais apagado */
+  body.split .group.active .pane-head { box-shadow: inset 0 2px 0 var(--nib); }
+  body.split .group:not(.active) .doctab.active { box-shadow: none; }
+  body.split .group:not(.active) .pane-title, body.split .group:not(.active) .doctab.active { color: var(--graphite); }
+  body.split .group:not(.active) .pane-seg button[aria-pressed="true"] { box-shadow: none; }
 }
-.side-head { display: flex; align-items: center; gap: 4px; min-height: 41px; padding: 0 6px 0 11px; border-bottom: 1px solid var(--rule); background: var(--sheet); }
-.side-name {
-  flex: 0 1 auto; min-width: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ink);
-  font: 600 13.5px/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left;
-}
-.side-name:hover { background: var(--wash); }
-.side-status { flex: 1; min-width: 0; font-size: 11px; color: var(--graphite); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.side-status.dirty { color: var(--nib); }
-.side-seg button { padding: 0 7px; }
-.side-conflict { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 7px 11px; background: var(--nib-soft); font-size: 12.5px; }
-.side-conflict[hidden] { display: none; }
-.side-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.side-scroll[hidden] { display: none; }
-.side-scroll .sheet { max-width: 760px; padding: 26px 24px 60px; min-height: 100%; }
-.side-editor { background: var(--sheet); }
-.side-editor[hidden] { display: none; }
+.pane-title { flex: 0 1 auto; font-size: 13.5px; }
+.pane-status { flex: 1; min-width: 0; font-size: 11.5px; color: var(--graphite); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-status.dirty { color: var(--nib); }
+.pane-status.error { color: var(--danger); }
+.pane-seg { flex: none; gap: 0; padding: 2px; border-radius: 9px; background: var(--wash); }
+.pane-seg button { height: 26px; padding: 0 7px; gap: 5px; border-radius: 7px; font-size: 12px; }
+.pane-seg svg { display: block !important; flex: none; width: 16px; height: 16px; }
+.pane-seg button span { display: none !important; }
+.pane-seg button[aria-pressed="true"] { padding-right: 9px; background: var(--sheet); color: var(--ink); box-shadow: 0 1px 2px rgb(16 24 40 / .16); }
+.pane-seg button[aria-pressed="true"] span { display: inline !important; }
+.pane-close { flex: none; width: 28px; height: 28px; }
+.pane-close svg { width: 15px; height: 15px; }
 
 @media (min-width: 960px) and (max-width: 1199px) {
-  body[data-view="split"] .sheet { padding: 32px 28px 60px; }
+  .group[data-view="split"] .sheet, body.split .sheet { padding: 32px 28px 60px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -777,8 +789,8 @@ dialog input:focus { outline: none; border-color: var(--nib); box-shadow: 0 0 0 
 }
 
 /* Modo Formatado: no lugar da pré-visualização, o editor com o aspeto da folha */
-body.live[data-view="read"] .preview-pane { display: none; }
-body.live[data-view="read"] .editor-pane { display: flex; }
+.group.live[data-view="read"] .preview-pane { display: none; }
+.group.live[data-view="read"] .editor-pane { display: flex; }
 .cm-editor.cm-lp .cm-scroller { font-family: var(--serif); font-size: calc(18px * var(--text-scale, 1)); line-height: 1.65; }
 .cm-editor.cm-lp .cm-content { max-width: var(--measure, 780px); width: 100%; margin: 0 auto; padding: 26px 0 max(45vh, calc(var(--kb, 0px) + var(--fmt, 0px) + 16px)); font-variant-ligatures: normal; }
 .cm-editor.cm-lp .cm-line { padding: 0 20px; }
@@ -829,7 +841,8 @@ body.live[data-view="read"] .editor-pane { display: flex; }
   :root { --sheet: #fff; --ink: #000; --desk: #fff; --rule: #ccc; --wash: #f2f2f2; --graphite: #444; --nib: #1d3fb3; color-scheme: light; }
   body { overflow: visible; background: #fff; }
   .drawer, .scrim, .bar, .doctabs, .conflict, .editor-pane, .toast, .dropzone { display: none !important; }
-  .app, .main, .workspace { display: block; height: auto; padding: 0; }
+  .app, .main, .groups, .group, .workspace { display: block; height: auto; padding: 0; }
+  .pane-head, .group:not(.active), .lock-pane, .splitter { display: none !important; }
   .preview-pane { display: block !important; overflow: visible; background: #fff; }
   .sheet { max-width: none; padding: 0; border: 0 !important; margin: 0 !important; font-size: 11.5pt; }
   .sheet pre, .sheet table, .sheet .mermaid, .sheet img { break-inside: avoid; }
@@ -1779,8 +1792,8 @@ body.at-start .menu .open-only, body.at-page .menu .open-only { display: none; }
 /* Nota bloqueada: no lugar do editor e da pré-visualização fica o pedido da frase-passe */
 .lock-pane { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 9vh 19px 37px; background: var(--sheet); }
 .lock-pane[hidden] { display: none; }
-body.note-locked .editor-pane, body.note-locked .preview-pane, body.note-locked .splitter { display: none !important; }
-body.note-locked .fmtbar, body.note-locked #toolbar, body.note-locked #stats, body.note-locked .seg, body.note-locked #syncBtn { display: none !important; }
+.group.note-locked .editor-pane, .group.note-locked .preview-pane, .group.note-locked .splitter, .group.note-locked .pane-seg { display: none !important; }
+body.note-locked .fmtbar, body.note-locked #toolbar, body.note-locked #stats, body.note-locked .bar .seg, body.note-locked #syncBtn { display: none !important; }
 .lock-box { display: grid; gap: 11px; width: min(100%, 380px); justify-items: stretch; text-align: center; }
 .lock-icon { width: 37px; height: 37px; justify-self: center; color: var(--nib); fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .lock-box h2 { margin: 0; font: 600 20.5px/1.25 var(--serif); }
@@ -1816,7 +1829,7 @@ dialog.cifra-dialog { width: min(94vw, 460px); }
 .cifra-aviso.lembrete { background: var(--nib-soft); }
 .cifra-aviso.lembrete p { font-weight: 400; }
 .cifra-moves { max-height: 160px; overflow: auto; font-size: 12px; }
-body.at-page .cifra-aviso, body.note-locked .cifra-aviso { display: none; }
+body.at-page .cifra-aviso, .group.note-locked .cifra-aviso { display: none; }
 @media print { .lock-pane, .cifra-aviso { display: none !important; } }
 
 /* ---------- Ecrãs de toque: alvos de pelo menos 40 px ----------
