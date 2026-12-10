@@ -1,5 +1,6 @@
 'use strict';
-// Seletor de modos do cabeçalho: Markdown | (Ambos) | Formatado | Ler, e o duplo toque no Ler que passa a Formatado
+// Seletor de modos do cabeçalho: Markdown | (Ambos) | Formatado | Ler. No Ler, o duplo e o triplo clique (ou toque)
+// selecionam texto e não mudam de modo: para editar usa-se o seletor
 const { test, expect, loginOk, login, USER, PASS } = require('./fixtures');
 
 test.describe.configure({ mode: 'serial' });
@@ -154,7 +155,7 @@ test('telemóvel (390 px): três modos só com ícones, um toque muda de modo e 
   await ctx.close();
 });
 
-test('telemóvel: o duplo toque no Ler entra em Formatado no sítio tocado; um toque normal não muda nada', async ({ browser, server, request }) => {
+test('telemóvel (390 px): duplo e triplo toque no Ler ficam no Ler; o duplo e o triplo clique selecionam; edita-se pelo seletor', async ({ browser, server, request }) => {
   await reset(request, server);
   const { ctx, page } = await phone(browser, server);
   await page.evaluate(() => { localStorage.setItem('markton:vista', '"read"'); localStorage.setItem('markton:texto-formatado', 'false'); });
@@ -163,26 +164,31 @@ test('telemóvel: o duplo toque no Ler entra em Formatado no sítio tocado; um t
   await expect(page.locator('#docTitle')).toHaveValue(NAME);
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
   await expect(page.locator('#preview h1')).toHaveText('Viagem');
+  // o seletor de modos está à vista, no ecrã
+  for (const m of ['write', 'live', 'read']) await expect(modeBtn(page, m)).toBeInViewport();
 
-  // um toque e um segundo toque demorado não contam
+  // duplo e triplo toque: continua no Ler, sem editor
   const p = await wordPoint(page, 'casa', 1);
-  await taps(page, p, 600);
+  await taps(page, p, 100);
+  await page.waitForTimeout(500);
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
+  await taps(page, p, 100, 100);
+  await page.waitForTimeout(500);
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
+  await expect(page.locator('.cm-editor')).toBeHidden();
+
+  // duplo clique: a palavra; triplo: o parágrafo; e fica no Ler
+  await page.mouse.dblclick(p.x, p.y);
+  await expect.poll(() => page.evaluate(() => getSelection().toString().trim())).toBe('casa');
+  await page.mouse.click(p.x, p.y, { clickCount: 3 });
+  await expect.poll(() => page.evaluate(() => getSelection().toString())).toContain('A casa da tia fica perto do rio e a casa nova fica longe.');
+  await page.waitForTimeout(400);
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
 
-  // duplo toque na segunda «casa»: Formatado, com o cursor nessa palavra (e não na primeira)
-  await taps(page, p, 100);
+  // editar: pelo seletor
+  await modeBtn(page, 'live').tap();
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'live');
-  await expect(modeBtn(page, 'live')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.cm-editor.cm-lp')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true);
-  await page.keyboard.type('§');
-  await expect.poll(() => contentOf(page, server), { timeout: 8000 }).toContain('§');
-  const text = await contentOf(page, server);
-  expect(text).toContain('A casa da tia'); // a primeira «casa» ficou como estava
-  expect(text.indexOf('§')).toBeGreaterThan(text.indexOf('e a c'));
-  expect(text.indexOf('§')).toBeLessThan(text.indexOf(' nova'));
-  // na linha do cursor vê-se o Markdown; o resto está formatado
-  await expect(page.locator('.cm-line', { hasText: 'nova fica longe' })).toBeVisible();
   await ctx.close();
 });
 
@@ -217,77 +223,6 @@ test('telemóvel: ligações, caixas de tarefa e propriedades continuam com um t
   await expect(page.locator('#docTitle')).toHaveValue(OTHER);
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
   await expect(page.locator('#preview h1')).toHaveText(OTHER);
-  await ctx.close();
-});
-
-test('telemóvel: o duplo toque no texto de uma tarefa edita essa linha (a caixa continua de fora)', async ({ browser, server, request }) => {
-  await reset(request, server);
-  const { ctx, page } = await phone(browser, server);
-  await page.evaluate(() => { localStorage.setItem('markton:vista', '"read"'); localStorage.setItem('markton:texto-formatado', 'false'); });
-  await page.goto(url(server));
-  await page.reload();
-  await expect(page.locator('#preview h1')).toHaveText('Viagem');
-  const p = await wordPoint(page, 'hotel');
-  await taps(page, p, 100);
-  await expect(page.locator('body')).toHaveAttribute('data-mode', 'live');
-  await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains('cm-content'))).toBe(true);
-  await page.keyboard.type('§');
-  await expect.poll(() => contentOf(page, server), { timeout: 8000 }).toContain('§');
-  const line = (await contentOf(page, server)).split(/\r?\n/).find((l) => l.includes('§'));
-  expect(line.startsWith('- [ ] Reservar ')).toBe(true);
-  expect(line.replace('§', '')).toBe('- [ ] Reservar hotel');
-  // as caixas não mudaram
-  expect(await contentOf(page, server)).toContain('- [ ] Comprar bilhetes');
-  await ctx.close();
-});
-
-test('telemóvel: a dica «Toca duas vezes para editar» aparece uma vez por nota e não volta depois de fechada', async ({ browser, server, request }) => {
-  await reset(request, server);
-  const { ctx, page } = await phone(browser, server);
-  await page.evaluate(() => { localStorage.setItem('markton:vista', '"read"'); localStorage.setItem('markton:texto-formatado', 'false'); localStorage.removeItem('markton:dica-duplo-toque'); });
-  await page.goto(url(server));
-  await page.reload();
-  await expect(page.locator('#preview h1')).toHaveText('Viagem');
-  const hint = page.locator('.tap-hint');
-  await expect(hint).toBeVisible();
-  await expect(hint).toHaveText('Toca duas vezes para editar');
-  await expect(hint).toBeInViewport();
-  // não tapa o texto de que precisamos nem o seletor
-  await expect(page.locator('#preview h1')).toBeInViewport();
-
-  // noutros modos não aparece
-  await modeBtn(page, 'write').tap();
-  await expect(hint).toBeHidden();
-  await modeBtn(page, 'read').tap();
-  await expect(hint).toBeHidden(); // já apareceu nesta nota
-
-  // outra nota: aparece outra vez; fechada, não volta (nem nesta, nem noutras, nem depois de recarregar)
-  await page.goto(url(server, OTHER));
-  await expect(page.locator('#docTitle')).toHaveValue(OTHER);
-  await expect(hint).toBeVisible();
-  await page.locator('.tap-hint-close').tap();
-  await expect(hint).toBeHidden();
-  expect(await page.evaluate(() => localStorage.getItem('markton:dica-duplo-toque'))).toBe('"fechada"');
-  await page.goto(url(server));
-  await page.reload();
-  await expect(page.locator('#preview h1')).toHaveText('Viagem');
-  await page.waitForTimeout(300);
-  await expect(hint).toBeHidden();
-  await ctx.close();
-});
-
-test('telemóvel: usar o duplo toque também esconde a dica para sempre', async ({ browser, server, request }) => {
-  await reset(request, server);
-  const { ctx, page } = await phone(browser, server);
-  await page.evaluate(() => { localStorage.setItem('markton:vista', '"read"'); localStorage.setItem('markton:texto-formatado', 'false'); localStorage.removeItem('markton:dica-duplo-toque'); });
-  await page.goto(url(server));
-  await page.reload();
-  await expect(page.locator('.tap-hint')).toBeVisible();
-  const p = await wordPoint(page, 'rio');
-  await taps(page, p, 100);
-  await expect(page.locator('body')).toHaveAttribute('data-mode', 'live');
-  await expect(page.locator('.tap-hint')).toBeHidden();
-  expect(await page.evaluate(() => localStorage.getItem('markton:dica-duplo-toque'))).toBe('"fechada"');
   await ctx.close();
 });
 
@@ -366,13 +301,13 @@ test('computador: Ctrl+E passa pelos modos, Ctrl+Shift+L entra e sai do Formatad
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'live');
 });
 
-test('computador: duplo clique no Ler passa a Formatado com a palavra selecionada; arrastar continua a selecionar', async ({ page, server, request }) => {
+test('computador: duplo e triplo clique no Ler selecionam (palavra e parágrafo) e ficam no Ler; arrastar também', async ({ page, server, request }) => {
   await reset(request, server);
   await loginOk(page, server);
   await page.goto(url(server));
   await modeBtn(page, 'read').click();
   await expect(page.locator('#preview h1')).toHaveText('Viagem');
-  await expect(page.locator('.tap-hint')).toHaveText('Faz duplo clique para editar');
+  for (const m of ['write', 'split', 'live', 'read']) await expect(modeBtn(page, m)).toBeInViewport();
 
   // arrastar para selecionar texto para copiar: fica no Ler, com o texto selecionado
   // (repete-se se a pré-visualização se redesenhar a meio, logo a seguir a abrir)
@@ -387,11 +322,21 @@ test('computador: duplo clique no Ler passa a Formatado com a palavra selecionad
   }).toPass({ timeout: 8000 });
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
 
-  // duplo clique na segunda «casa»: Formatado, com essa palavra selecionada (dá para a copiar)
+  // duplo clique na segunda «casa»: só essa palavra selecionada, e continua no Ler
   const p = await wordPoint(page, 'casa', 1);
   await page.mouse.dblclick(p.x, p.y);
+  await expect.poll(() => page.evaluate(() => getSelection().toString().trim())).toBe('casa');
+  await page.waitForTimeout(400);
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
+  await expect(page.locator('.cm-editor')).toBeHidden();
+
+  // triplo clique: o parágrafo inteiro, ainda no Ler
+  await page.mouse.click(p.x, p.y, { clickCount: 3 });
+  await expect.poll(() => page.evaluate(() => getSelection().toString())).toContain('A casa da tia fica perto do rio e a casa nova fica longe.');
+  await page.waitForTimeout(400);
+  await expect(page.locator('body')).toHaveAttribute('data-mode', 'read');
+
+  // editar: pelo seletor de modos
+  await modeBtn(page, 'live').click();
   await expect(page.locator('body')).toHaveAttribute('data-mode', 'live');
-  await expect.poll(() => page.evaluate(() => getSelection().toString())).toBe('casa');
-  await page.keyboard.type('lar');
-  await expect.poll(() => contentOf(page, server), { timeout: 8000 }).toContain('A casa da tia fica perto do rio e a lar nova fica longe.');
 });

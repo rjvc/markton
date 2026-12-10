@@ -1047,20 +1047,6 @@ body.at-page .bar-text { display: none; }
   .bar > .seg.mode-seg button[aria-pressed="true"] { padding-right: 9px; }
   .bar > .seg.mode-seg button[aria-pressed="true"] span { display: inline; }
 }
-/* Ler: a dica do duplo toque, discreta, no fundo da pré-visualização (aparece uma vez por nota até ser fechada ou usada) */
-.tap-hint {
-  position: sticky; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 3; align-self: center; flex: none;
-  display: inline-flex; align-items: center; gap: 2px; margin: auto 0 13px; padding: 3px 3px 3px 11px;
-  border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--graphite);
-  font-size: 12px; box-shadow: var(--shadow-sm); animation: tap-hint-in .2s var(--ease);
-}
-.tap-hint[hidden] { display: none; }
-.tap-hint-close { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
-.tap-hint-close:hover { background: var(--wash); color: var(--ink); }
-.tap-hint-close svg { width: 13px; height: 13px; }
-@keyframes tap-hint-in { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .tap-hint { animation: none; } }
-@media print { .tap-hint { display: none !important; } }
 @container bar (min-width: 800px) { .bar-actions { display: flex; } .bar-actions .chip span { display: none; } .bar-actions .chip { padding: 0 7px; } .bar-actions .chip svg { width: 17px; height: 17px; } }
 @container bar (min-width: 1100px) { .bar-actions .chip span { display: inline; } .bar-actions .chip { padding: 0 9px; } .bar-actions .chip svg { width: 15px; height: 15px; } }
 
