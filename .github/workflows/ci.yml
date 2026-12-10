@@ -104,7 +104,9 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/docs)" = "401"
           docker logs markton
           docker rm -f markton
-      # Without AUTH_USER and AUTH_PASS: setup mode (the wizard), with the setup code in the log and the API closed
+      # Without AUTH_USER and AUTH_PASS: setup mode (the wizard), with the setup code in the log and the API closed.
+      # Nothing is mounted at /data, so it's the anonymous volume of the Dockerfile's VOLUME: not persistent, so the
+      # log warns and the wizard won't take the code until a volume is mounted (lib/persistencia.js)
       - name: Start without an account and check the setup wizard
         run: |
           docker run -d --name markton -p 3000:3000 markton:ci
@@ -114,6 +116,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:3000/)" = "http://127.0.0.1:3000/configurar"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/configurar)" = "200"
           docker logs markton 2>&1 | grep -E 'Setup code / .*: [2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$'
+          docker logs markton 2>&1 | grep -F 'WARNING: the data folder (/data) is not on a persistent volume'
+          curl -fsS http://127.0.0.1:3000/api/configurar/estado | grep -F '"motivo":"anonimo","bloqueado":true'
           docker rm -f markton
       # Two Compose files: deploy/docker-compose.yml, the minimal one (published image), and docker-compose.yaml at the
       # root, the Coolify one (builds from the repository). The account is optional in both (without it, the setup
@@ -142,4 +146,6 @@ jobs:
           curl -fsS http://127.0.0.1:3000/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/docs)" = "401"
           docker compose -f deploy/docker-compose.yml logs
+          # (the markton_data volume is persistent: no warning)
+          ! docker compose -f deploy/docker-compose.yml logs 2>&1 | grep -F 'not on a persistent volume'
           docker compose -f deploy/docker-compose.yml down -v

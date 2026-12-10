@@ -24,7 +24,9 @@ async function startServer({ env = {}, dataDir, timeout = START_TIMEOUT } = {}) 
   const dir = dataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'folha-teste-'));
   // Os testes contam com a nota de boas-vindas em português («Bem-vindo»); o servidor semeia a inglesa por omissão
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
-    env: { ...process.env, PORT: '0', DATA_DIR: dir, AUTH_USER: USER, AUTH_PASS: PASS, WELCOME_LANG: 'pt-PT', NODE_ENV: 'test', ...env },
+    // (ALLOW_EPHEMERAL_DATA: os testes correm também dentro de contentores, numa pasta temporária sem volume; sem isto, o
+    // assistente não criava a conta. Os testes do bloqueio desligam-no; ver test/integration/configurar-dados.test.js)
+    env: { ...process.env, PORT: '0', DATA_DIR: dir, AUTH_USER: USER, AUTH_PASS: PASS, WELCOME_LANG: 'pt-PT', NODE_ENV: 'test', ALLOW_EPHEMERAL_DATA: 'true', ...env },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let output = '';

@@ -35,6 +35,20 @@
       </div>
       <p class="setup-step" id="setupStep" aria-live="polite"></p>
       <h1 id="setupTitle"></h1>
+      <!-- Os dados não estão num volume persistente (public/js/configurar-dados.js): o aviso, por cima dos passos -->
+      <div class="login-error" id="dadosAviso" role="alert" hidden><svg><use href="#i-alert"/></svg><span data-i18n="dados.efemeroAviso"></span></div>
+
+      <!-- 0. Sem volume persistente: o que fazer; só passa com a escolha explícita (public/js/configurar-dados.js) -->
+      <div class="setup-pane" data-passo="dados" hidden>
+        <p class="login-sub" data-i18n="dados.efemeroTexto"></p>
+        <div class="mfa-head"><svg><use href="#i-archive"/></svg><div>
+          <span data-i18n="dados.efemeroCompose"></span>
+          <span><span data-i18n="dados.efemeroDocker"></span> <code>docker run -d --name markton -p 3000:3000 -v markton_data:/data ghcr.io/rjvc/markton:latest</code></span>
+          <span data-i18n="dados.efemeroCoolify"></span></div></div>
+        <a class="btn primary login-submit" id="dadosReadme" href="https://github.com/rjvc/markton#keep-the-data-on-a-volume" target="_blank" rel="noopener noreferrer"><span class="label" data-i18n="dados.efemeroReadme"></span></a>
+        <div class="login-error" id="dadosErro" role="alert" hidden><svg><use href="#i-alert"/></svg><span></span></div>
+        <button type="button" class="btn login-submit" id="dadosContinuar"><span class="label" data-i18n="dados.efemeroContinuar"></span></button>
+      </div>
 
       <!-- 1. O código dos registos (a língua é a do browser; muda-se no rodapé) -->
       <form class="setup-pane" data-passo="codigo" id="codeForm" novalidate hidden>
@@ -136,6 +150,7 @@
   </main>
 
   <script src="/vendor/qrcode.min.js"></script>
+  <script src="/js/configurar-dados.js"></script>
   <script src="/js/configurar.js"></script>
 </body>
 </html>

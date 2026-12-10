@@ -295,14 +295,18 @@
 
   (async () => {
     let passo = 'codigo';
+    let dados = null;
     try {
       const { res, data } = await pedir('GET', '/api/configurar/estado');
       if (res.ok) {
         passMin = data.passMin || passMin;
+        dados = data.dados;
         // (este browser já trocou o código por um bilhete: falta a conta)
         if (data.passo === 'conta') passo = 'conta';
       }
     } catch { /* fica o passo do código */ }
+    // Sem volume persistente: o aviso, e o ecrã que só deixa seguir com a escolha explícita (public/js/configurar-dados.js)
+    await window.MarktonDadosEfemeros.mostrar(dados);
     ir(passo);
   })();
 })();

@@ -25,6 +25,7 @@ const { createRoutes } = require('./lib/api-rotas');
 const { buildOpenapi } = require('./lib/openapi');
 const { aplicarNomesAntigos } = require('./lib/ambiente');
 const { createSetup } = require('./lib/configurar');
+const { verificarPersistencia } = require('./lib/persistencia');
 const I18N = require('./public/js/i18n.js');
 const { httpError, mensagem } = require('./lib/erro');
 
@@ -60,6 +61,15 @@ let AUTH_ON = ENV_AUTH;
 let SETUP = false;
 // Emergência: perdeste o telemóvel e os códigos de recuperação -> DISABLE_2FA=true, entra, reconfigura, remove a variável
 const DISABLE_2FA = process.env.DISABLE_2FA === 'true';
+// A pasta de dados num volume que sobrevive a um deploy novo (lib/persistencia.js). Sem ele, o assistente não cria a
+// conta: só com a escolha explícita «Continuar só para testar», guardada em DADOS_EFEMEROS_FILE, na própria pasta (que
+// um deploy novo esvazia: o bloqueio volta, e ainda bem). Com conta, só se avisa (registos e Definições › Dados e
+// backup). ALLOW_EPHEMERAL_DATA=true salta o bloqueio (testes, CI, uma instalação só para experimentar).
+const ALLOW_EPHEMERAL_DATA = process.env.ALLOW_EPHEMERAL_DATA === 'true';
+const DADOS_EFEMEROS_FILE = path.join(DATA_DIR, '.markton-dados-efemeros.json');
+let PERSISTENCIA = { verificado: false, persistente: true, motivo: 'por-verificar' };
+let EFEMERO_ACEITE = null; // (ms) quando se escolheu, no assistente, continuar só para testar
+const README_DADOS = 'https://github.com/rjvc/markton#keep-the-data-on-a-volume';
 const REMEMBER_TTL = Math.max(1, Number(process.env.REMEMBER_DAYS || 30)) * 24 * 3600 * 1000;
 // Dias sem atividade ao fim dos quais uma sessão termina (0 ou vazio = desligado: só conta a semana de validade)
 const IDLE_DAYS = Number(process.env.SESSION_IDLE_DAYS || 0);
@@ -894,7 +904,7 @@ async function handleApi(req, res, url) {
   // Espaço usado no servidor e versão (Definições: Dados e backup, Sobre)
   if (resource === 'estatisticas' && parts.length === 2) {
     allow(req, 'GET');
-    return sendJson(res, 200, { ...(await store.stats()), version: APP_VERSION, node: process.version, since: STARTED });
+    return sendJson(res, 200, { ...(await store.stats()), version: APP_VERSION, node: process.version, since: STARTED, dados: estadoDados() });
   }
 
   // Tarefas (- [ ]) de todas as notas, para a vista Tarefas e a página de início. São as operações da API
@@ -1619,7 +1629,7 @@ function printSetupCode(code, motivo) {
 const setup = createSetup({ log: printSetupCode });
 // O script do assistente fica em /js/configurar.js: no #6 era /configurar.js, e um service worker de uma instalação
 // anterior pode ter guardado essa versão em cache (ver o início de public/js/configurar.js)
-const SETUP_PATHS = new Set(['/configurar', '/configurar.html', '/js/configurar.js']);
+const SETUP_PATHS = new Set(['/configurar', '/configurar.html', '/js/configurar.js', '/js/configurar-dados.js']);
 // Os ficheiros que o assistente carrega (configurar.html e o que o style.css pede): em modo de configuração só se
 // servem estes. Tudo o resto (a app, o login, as partilhas, o service worker) leva ao assistente. O /sw.js fica de fora
 // de propósito: um service worker instalado agora tomaria conta da página do assistente.
@@ -1640,15 +1650,16 @@ async function handleSetup(req, res, url) {
   if (p === '/api/configurar/estado') {
     allow(req, 'GET');
     const ticket = setup.bilheteValido(readCookie(req, setupCookieName(req)));
-    return sendJson(res, 200, { passo: ticket ? 'conta' : 'codigo', passMin: PASS_MIN });
+    return sendJson(res, 200, { passo: ticket ? 'conta' : 'codigo', passMin: PASS_MIN, dados: estadoDados() });
   }
+  if (p === '/api/configurar/dados-efemeros') { allow(req, 'POST'); return handleSetupEphemeral(req, res); }
   if (p === '/api/configurar/codigo') { allow(req, 'POST'); return handleSetupCode(req, res); }
   if (p === '/api/configurar/conta') { allow(req, 'POST'); return handleSetupAccount(req, res); }
   if (p === '/api/configurar' || p.startsWith('/api/configurar/')) return sendJson(res, 404, { error: t('erro.rotaInexistente') });
   const rel = staticPath(p);
   if (SETUP_PATHS.has(rel)) {
     if (mutating) return send(res, 405, t('erro.metodoNaoPermitidoCurto'));
-    return serveStatic(req, res, new URL(rel === '/js/configurar.js' ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
+    return serveStatic(req, res, new URL(rel.startsWith('/js/') ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
   }
   // A API (a da app, a dos agentes e o MCP) ainda não existe: 503, com o sítio do assistente
   if (p.startsWith('/api/') || isAgentPath(p) || mutating) {
@@ -1660,8 +1671,23 @@ async function handleSetup(req, res, url) {
   return send(res, 302, '', { Location: '/configurar', 'Cache-Control': 'no-store' });
 }
 
+// Os dados num volume persistente: o que o assistente e as Definições mostram
+const dadosBloqueados = () => SETUP && !PERSISTENCIA.persistente && !ALLOW_EPHEMERAL_DATA && !EFEMERO_ACEITE;
+const estadoDados = () => ({ persistente: PERSISTENCIA.persistente, motivo: PERSISTENCIA.motivo, bloqueado: dadosBloqueados(), aceite: Boolean(EFEMERO_ACEITE) });
+const recusarSemVolume = (req, res) => sendJson(res, 409, { error: tDe(req)('erro.dadosNaoPersistentes'), dados: estadoDados() });
+
+// «Continuar só para testar»: fica escrito na pasta de dados (que se perde no próximo deploy, e com ela a escolha)
+async function handleSetupEphemeral(req, res) {
+  if (PERSISTENCIA.persistente || !dadosBloqueados()) return sendJson(res, 200, { dados: estadoDados() });
+  EFEMERO_ACEITE = Date.now();
+  await fs.writeFile(DADOS_EFEMEROS_FILE, JSON.stringify({ aceite: EFEMERO_ACEITE, motivo: PERSISTENCIA.motivo }), { mode: 0o600 });
+  console.warn(`Configuração: escolhido continuar só para testar, sem volume persistente em ${DATA_DIR} (${clientIp(req)}). Os dados perdem-se no próximo deploy.`);
+  return sendJson(res, 200, { dados: estadoDados() });
+}
+
 // Passo do código: troca-o por um bilhete, num cookie HttpOnly deste browser (o código deixa de servir)
 async function handleSetupCode(req, res) {
+  if (dadosBloqueados()) return recusarSemVolume(req, res);
   const ip = clientIp(req);
   const wait = limiter.blocked(ip, { known: true });
   if (wait) return tooMany(res, wait);
@@ -1702,6 +1728,7 @@ async function createPassFileOnce(rec) {
 // Passo da conta: o utilizador e a password, com as regras de «Mudar password». Só uma vez, mesmo com dois pedidos
 // ao mesmo tempo: o bilhete gasta-se antes de qualquer espera, e o ficheiro só se cria se não existir.
 async function handleSetupAccount(req, res) {
+  if (dadosBloqueados()) return recusarSemVolume(req, res);
   const body = await readBody(req, MAX_LOGIN_BODY);
   const t = tDe(req);
   const cookie = readCookie(req, setupCookieName(req));
@@ -1831,6 +1858,33 @@ server.requestTimeout = 120000;
 function startupWarnings() {
   if (DISABLE_2FA && AUTH_ON) console.warn('AVISO: DISABLE_2FA=true: a verificação em dois passos está DESLIGADA e só a password protege a conta. Remove a variável assim que voltares a entrar.');
   if (TRUST_PROXY) console.log('TRUST_PROXY=true: o IP e o esquema vêm de X-Forwarded-For e X-Forwarded-Proto (só com um proxy à frente que os escreva).');
+  if (!PERSISTENCIA.persistente) console.warn(avisoDados());
+}
+
+// O aviso de dados sem volume persistente, nos registos de cada arranque
+const MOTIVOS_DADOS = {
+  raiz: 'nothing is mounted there, so it is inside the container', // i18n: fixo (registo do arranque)
+  anonimo: 'an anonymous volume, which a new container does not reuse', // i18n: fixo (registo do arranque)
+  tmpfs: 'a tmpfs, in memory', // i18n: fixo (registo do arranque)
+  'empty-dir': 'a Kubernetes emptyDir', // i18n: fixo (registo do arranque)
+  teste: 'test' // i18n: fixo (registo do arranque)
+};
+function avisoDados() {
+  const bar = '!'.repeat(72);
+  return [
+    bar,
+    `!! WARNING: the data folder (${DATA_DIR}) is not on a persistent volume: it will be lost on the next deploy.`,
+    `!! AVISO: a pasta de dados (${DATA_DIR}) não está num volume persistente: perde-se no próximo deploy.`, // i18n: fixo (registo do arranque)
+    `!! It is ${MOTIVOS_DADOS[PERSISTENCIA.motivo] || PERSISTENCIA.motivo}. Mount a named volume or a host folder at ${DATA_DIR}:`,
+    '!!   docker run -v markton_data:/data ..., the markton_data volume of the Compose files, or in Coolify the',
+    '!!   Docker Compose build pack (or a Persistent Storage at /data). See ' + README_DADOS,
+    ...(SETUP && !AUTH_ON ? [ALLOW_EPHEMERAL_DATA
+      ? '!! ALLOW_EPHEMERAL_DATA=true: the setup wizard creates the account anyway.'
+      : EFEMERO_ACEITE
+        ? '!! The setup wizard was told to continue for testing only.'
+        : '!! The setup wizard will not create the account until then (or until you choose to continue for testing only).'] : []),
+    bar
+  ].join('\n');
 }
 
 (async () => {
@@ -1845,6 +1899,11 @@ function startupWarnings() {
   await loadSecret();
   // Sem conta (nem as variáveis nem o ficheiro da password) e sem ALLOW_NO_AUTH: o assistente do primeiro arranque
   SETUP = !AUTH_ON && !ALLOW_NO_AUTH;
+  // A pasta de dados está num volume persistente? (nos testes, o resultado pode vir de MARKTON_TEST_PERSISTENCIA:
+  // «nao» ou «sim»)
+  const testePersistencia = process.env.NODE_ENV === 'test' ? process.env.MARKTON_TEST_PERSISTENCIA : '';
+  PERSISTENCIA = testePersistencia ? { verificado: true, persistente: testePersistencia !== 'nao', motivo: 'teste' } : verificarPersistencia({ dataDir: DATA_DIR });
+  try { EFEMERO_ACEITE = Number(JSON.parse(await fs.readFile(DADOS_EFEMEROS_FILE, 'utf8')).aceite) || null; } catch { /* sem escolha */ }
   startupWarnings();
   // Uma nota cifrada a mudar de sítio quando o processo morreu: desfaz-se (e os temporários .cifra-* vão-se); uma união
   // de espaços com as notas já no sítio novo: acaba-se (lib/store.js, recover)
