@@ -1,7 +1,8 @@
 # Minimal install, without Coolify (for Coolify, use docker-compose.coolify.yml in this folder).
-# Usage: AUTH_USER=me AUTH_PASS='a-long-password' docker compose -f deploy/docker-compose.yml up -d
-# Or copy this file to a folder, put AUTH_USER and AUTH_PASS in a .env next to it and run `docker compose up -d`.
-# Optional variables: see "Configuration" in the README.
+# Usage: docker compose -f deploy/docker-compose.yml up -d, then open http://localhost:3000. On the first start a
+# wizard creates the account; it asks for the setup code that `docker compose logs markton` shows.
+# Or define the account here instead (no wizard): put AUTH_USER and AUTH_PASS (12+ characters) in a .env next to
+# this file. Optional variables: see "Configuration" in the README.
 services:
   markton:
     image: ghcr.io/rjvc/markton:latest
@@ -9,8 +10,9 @@ services:
     ports:
       - "3000:3000"
     environment:
-      AUTH_USER: ${AUTH_USER:?set AUTH_USER}
-      AUTH_PASS: ${AUTH_PASS:?set AUTH_PASS (12+ characters)}
+      # Optional: the account (both, or neither). Without them, the setup wizard creates it in the browser
+      AUTH_USER: ${AUTH_USER:-}
+      AUTH_PASS: ${AUTH_PASS:-}
       # Time zone: decides which day is "today" for the daily note
       TZ: ${TZ:-UTC}
       # Off (false) while port 3000 is exposed directly: with no proxy in front, X-Forwarded-For and
