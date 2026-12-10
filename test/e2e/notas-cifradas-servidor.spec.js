@@ -9,6 +9,11 @@ const { test, expect, loginOk } = require('./fixtures');
 const C = require('../../public/js/cifra.js');
 
 test.describe.configure({ mode: 'serial' });
+// Sem service worker: o servidor malicioso é feito com page.route, e um pedido que passe pelo service worker não é
+// visto pela rota (o Playwright avisa disto). Com a máquina carregada, o service worker acabava de instalar e tomava
+// conta da página a meio do primeiro passo: o pedido forjado ia ao servidor verdadeiro, que mudava mesmo o nome
+// (a nota «Qualquer» ficava «Qualquer2», ou a «Banco» ficava «Banco novo», na falha da CI do PR #8).
+test.use({ serviceWorkers: 'block' });
 const R = 'ServidorMau';
 const FRASE = 'correta bateria cavalo agrafo';
 const h = (server) => ({ headers: { Origin: server.base } });
@@ -53,16 +58,28 @@ const type = async (page, text) => {
   await page.keyboard.press('Control+End');
   await page.keyboard.type(text);
 };
-// Um «servidor» que, ao mudar o nome ou mover, responde 409 com a lista `cifradas` que quiser. Guarda os pedidos
-// que chegarem com ficheiros cifrados de novo (não pode chegar nenhum)
+// Um «servidor» que, ao mudar o nome ou mover, responde 409 com a lista `cifradas` que quiser. Conta os pedidos e
+// guarda os que chegarem com ficheiros cifrados de novo (não pode chegar nenhum)
 async function forja(page, rota, lista) {
-  const enviados = [];
+  const f = { pedidos: 0, enviados: [] };
   await page.route((u) => u.pathname === rota, async (route) => {
+    f.pedidos++;
     const body = route.request().postDataJSON() || {};
-    if (body.cifradas) { enviados.push(body.cifradas); return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"não devia chegar aqui"}' }); }
+    if (body.cifradas) { f.enviados.push(body.cifradas); return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"não devia chegar aqui"}' }); }
     return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'x', cifrada: true, cifradas: lista() }) });
   });
-  return enviados;
+  return f;
+}
+// O pedido chegou ao servidor forjado e a app recusou-o. Espera-se pelo pedido e pelo aviso dele com o motivo completo:
+// o aviso do passo anterior pode ainda estar à vista, e «Recusado: nada mudou» e «não faz parte» estão em todos
+// («…o que não faz parte desta mudança (motivo). Recusado: nada mudou.»). Sem isto, o teste seguia com o aviso antigo,
+// tirava a forja e o pedido ainda por fazer ia ao servidor verdadeiro.
+async function recusado(page, f, motivo) {
+  await expect.poll(() => f.pedidos, { message: 'o pedido chegou ao servidor forjado' }).toBe(1);
+  await expect(toast(page)).toContainText(`(${motivo}). Recusado: nada mudou.`);
+  await expect(page.locator('#cifraDialog')).toBeHidden();
+  expect(f.enviados).toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 }
 
 test('ALTO: o servidor não consegue que a app cifre o texto de uma nota para o caminho de outra (mudar o nome, mover a pasta)', async ({ page, server }) => {
@@ -82,32 +99,24 @@ test('ALTO: o servidor não consegue que a app cifre o texto de uma nota para o 
 
   // 1) mudar o nome de uma nota normal: «tens de cifrar B para A». Recusado, sem pedir frase-passe nenhuma
   await openNote(page, server, N);
-  let enviados = await forja(page, url(N) + '/rename', () => [{ de: B, para: A, content: fileB, updated: 0 }]);
+  let f = await forja(page, url(N) + '/rename', () => [{ de: B, para: A, content: fileB, updated: 0 }]);
   await title(page).fill('Qualquer2');
   await title(page).press('Enter');
-  await expect(toast(page)).toContainText('Recusado: nada mudou');
-  await expect(toast(page)).toContainText('não é uma nota cifrada');
-  await expect(page.locator('#cifraDialog')).toBeHidden();
-  expect(enviados).toEqual([]);
-  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await recusado(page, f, `"${N}" não é uma nota cifrada`);
 
   // 2) mudar o nome da própria nota A: o servidor manda o ficheiro de B como se fosse o de A, ou o par trocado
   await openNote(page, server, A);
   await expect(cm(page)).toContainText('NOTA-DO-BANCO');
   for (const [lista, porque] of [
-    [[{ de: A, para: `${R}/T1/Banco novo`, content: fileB, updated: 0 }], 'é de'],
-    [[{ de: B, para: `${R}/T1/Banco novo`, content: fileB, updated: 0 }], 'não faz parte'],
-    [[{ de: A, para: B, content: fileA, updated: 0 }], 'iria para'],
+    [[{ de: A, para: `${R}/T1/Banco novo`, content: fileB, updated: 0 }], `o ficheiro enviado como "${A}" é de "${B}"`],
+    [[{ de: B, para: `${R}/T1/Banco novo`, content: fileB, updated: 0 }], `"${B}" não faz parte do que se está a mudar`],
+    [[{ de: A, para: B, content: fileA, updated: 0 }], `"${A}" iria para "${B}", e não para "${R}/T1/Banco novo"`],
     [[{ de: A, para: `${R}/T1/Banco novo`, content: fileA, updated: 0 }, { de: B, para: A, content: fileB, updated: 0 }], 'mais de uma nota']
   ]) {
-    enviados = await forja(page, url(A) + '/rename', () => lista);
+    f = await forja(page, url(A) + '/rename', () => lista);
     await title(page).fill('Banco novo');
     await title(page).press('Enter');
-    await expect(toast(page)).toContainText('Recusado: nada mudou');
-    await expect(toast(page)).toContainText(porque);
-    await expect(page.locator('#cifraDialog')).toBeHidden();
-    expect(enviados).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await recusado(page, f, porque);
     await expect(title(page)).toHaveValue('Banco');
   }
 
@@ -115,22 +124,18 @@ test('ALTO: o servidor não consegue que a app cifre o texto de uma nota para o 
   await page.reload(); // (sem chaves em memória: tem de pedir a frase-passe, e nem assim aceita)
   await expect(page.locator(`.folder-row[data-path="${R}/T1"]`)).toBeVisible();
   for (const [lista, porque] of [
-    [[{ de: A, para: `${R}/T1b/Saude`, content: fileA, updated: 0 }, { de: B, para: `${R}/T1b/Banco`, content: fileB, updated: 0 }], 'iria para'],
-    [[{ de: A, para: `${R}/T1b/Banco`, content: fileB, updated: 0 }], 'é de'],
-    [[{ de: A, para: `${R}/T1b/Banco`, content: fileA, updated: 0 }, { de: A, para: `${R}/T1b/Banco`, content: fileA, updated: 0 }], 'repetidas'],
-    [[{ de: `${R}/Outra/Coisa`, para: `${R}/T1b/Coisa`, content: fileB, updated: 0 }], 'não faz parte']
+    [[{ de: A, para: `${R}/T1b/Saude`, content: fileA, updated: 0 }, { de: B, para: `${R}/T1b/Banco`, content: fileB, updated: 0 }], `"${A}" iria para "${R}/T1b/Saude", e não para "${R}/T1b/Banco"`],
+    [[{ de: A, para: `${R}/T1b/Banco`, content: fileB, updated: 0 }], `o ficheiro enviado como "${A}" é de "${B}"`],
+    [[{ de: A, para: `${R}/T1b/Banco`, content: fileA, updated: 0 }, { de: A, para: `${R}/T1b/Banco`, content: fileA, updated: 0 }], 'notas repetidas'],
+    [[{ de: `${R}/Outra/Coisa`, para: `${R}/T1b/Coisa`, content: fileB, updated: 0 }], `"${R}/Outra/Coisa" não faz parte do que se está a mudar`]
   ]) {
-    enviados = await forja(page, '/api/pastas/' + encodeURIComponent(`${R}/T1`) + '/rename', () => lista);
+    f = await forja(page, '/api/pastas/' + encodeURIComponent(`${R}/T1`) + '/rename', () => lista);
     await page.hover(`.folder-row[data-path="${R}/T1"]`);
     await page.click(`.row-wrap.folder:has(> [data-path="${R}/T1"]) .row-act:not(.danger)`);
     await page.locator('.popover button', { hasText: 'Mudar o nome' }).click();
     await page.locator('#docList .inline-edit').fill('T1b');
     await page.keyboard.press('Enter');
-    await expect(toast(page)).toContainText('Recusado: nada mudou');
-    await expect(toast(page)).toContainText(porque);
-    await expect(page.locator('#cifraDialog')).toBeHidden();
-    expect(enviados).toEqual([]);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await recusado(page, f, porque);
     await page.keyboard.press('Escape');
   }
   // nada mudou no servidor: cada nota abre com o seu texto, no seu caminho
