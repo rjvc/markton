@@ -9,6 +9,11 @@ const { test, expect, loginOk } = require('./fixtures');
 const C = require('../../public/js/cifra.js');
 
 test.describe.configure({ mode: 'serial' });
+// Sem service worker: o servidor malicioso é feito com page.route, e um pedido que passe pelo service worker não é
+// visto pela rota (o Playwright avisa disto). Com a máquina carregada, o service worker acabava de instalar e tomava
+// conta da página a meio do primeiro passo: o pedido forjado ia ao servidor verdadeiro, que mudava mesmo o nome
+// (a nota «Qualquer» ficava «Qualquer2», ou a «Banco» ficava «Banco novo», na falha da CI do PR #8).
+test.use({ serviceWorkers: 'block' });
 const R = 'ServidorMau';
 const FRASE = 'correta bateria cavalo agrafo';
 const h = (server) => ({ headers: { Origin: server.base } });
