@@ -37,7 +37,7 @@ for (const width of [320, 360, 412]) {
     await page.fill('#user', 'teste');
     await page.fill('#pass', 'password-de-teste-longa');
     await page.click('#submit');
-    await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+    await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
     expect(await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth])).toEqual([width, width]);
     // o rodapé da gaveta (conta e definições) fica visível e clicável
     await page.click('#openDrawer');

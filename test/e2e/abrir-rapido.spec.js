@@ -16,7 +16,7 @@ async function setup(page, server) {
     await page.request.post(server.base + '/api/docs', { data: { path: `${F}/${n}`, content: `# ${n}\n\nTexto.\n` }, ...h(server) });
   }
   await page.reload();
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
 }
 
 test.afterAll(async ({ request, server }) => {

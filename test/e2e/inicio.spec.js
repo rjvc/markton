@@ -22,7 +22,7 @@ test('página de início: ao abrir a app, ao fechar os separadores, com a casa e
   // ao abrir: a página de início, com ações e as notas alteradas há pouco
   await page.goto(server.base + '/');
   await expect(start(page)).toBeVisible();
-  await expect(page.locator('.workspace')).toBeHidden();
+  await expect(page.locator('#workspace')).toBeHidden();
   await expect(start(page).locator('.start-head h1')).toHaveText(/^(Bom dia|Boa tarde|Boa noite)\.$/);
   await expect(start(page).locator('.start-action')).toContainText(['Novo documento', 'Nota do dia', 'Abrir rápido']);
   const edited = start(page).locator('.start-block', { has: page.locator('h2', { hasText: 'Alterados recentemente' }) });

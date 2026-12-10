@@ -476,13 +476,7 @@ test('fica fora da pesquisa, das Tarefas, das vistas, do calendário e das notas
   expect(uploads).toEqual([]);
   await expect(cm(page)).not.toContainText('/media/');
 
-  // não se abre ao lado, e não se exporta em HTML
-  await page.locator(row(P)).hover();
-  await page.locator(`.row-wrap:has(${row(P)}) .row-act[aria-haspopup="menu"]`).click();
-  await page.click('.popover button:has-text("Abrir ao lado")');
-  await expect(toast(page)).toContainText('não se abre ao lado');
-  await expect(page.locator('#sidePane')).toBeHidden();
-  await unlocked(page);
+  // não se exporta em HTML (ao lado, abre-se num painel como outra nota qualquer: ver lado-a-lado.spec.js)
   await page.click('#moreBtn');
   await page.click('#moreMenu [data-sub="export"]');
   await page.click('#moreMenu [data-action="export-html"]');

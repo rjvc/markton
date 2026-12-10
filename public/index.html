@@ -248,27 +248,95 @@
         </div>
       </header>
 
-      <div class="doctabs" id="docTabsBar" hidden>
-        <button class="icon-btn doctab-nav only-wide" id="navBack" data-i18n-aria-label="comum.voltar" data-i18n-title="ui.voltarAtalho" disabled><svg class="flip"><use href="#i-chevron"/></svg></button>
-        <button class="icon-btn doctab-nav only-wide" id="navForward" data-i18n-aria-label="ui.avancar" data-i18n-title="ui.avancarAtalho" disabled><svg><use href="#i-chevron"/></svg></button>
-        <div class="doctab-list" id="docTabs" role="tablist" data-i18n-aria-label="ui.documentosAbertos">
-          <button class="icon-btn doctab-new" id="tabNewDoc" data-i18n-aria-label="ui.novoDocumento" data-i18n-title="ui.novoDocumentoAtalho"><svg><use href="#i-plus"/></svg></button>
-        </div>
-      </div>
-
-      <div class="conflict" id="conflict" hidden>
-        <p data-i18n="ui.conflito"></p>
-        <div>
-          <button class="btn" id="conflictLoad" data-i18n="ui.carregarServidor"></button>
-          <button class="btn primary" id="conflictKeep" data-i18n="ui.manterMinha"></button>
-        </div>
-      </div>
-
-      <!-- Notas cifradas: o aviso de uma versão mais antiga do que a que este dispositivo já abriu, ou a nota discreta
-           de uma nota ainda no formato antigo (versão 1) -->
-      <div class="cifra-aviso" id="cipherNotice" role="status" hidden>
-        <p id="cipherNoticeText"></p>
-        <button class="btn" id="cipherNoticeBtn" hidden></button>
+      <!-- Os painéis: um só, ou dois lado a lado (ecrãs largos). Cada um tem os seus separadores, o seu cabeçalho
+           e a sua nota; o segundo é uma cópia deste, feita pela app (ver «Painéis» em app.js) -->
+      <div class="groups" id="groups">
+        <section class="group active" id="group" data-view="write">
+          <div class="doctabs" id="docTabsBar" hidden>
+            <button class="icon-btn doctab-nav only-wide" id="navBack" data-i18n-aria-label="comum.voltar" data-i18n-title="ui.voltarAtalho" disabled><svg class="flip"><use href="#i-chevron"/></svg></button>
+            <button class="icon-btn doctab-nav only-wide" id="navForward" data-i18n-aria-label="ui.avancar" data-i18n-title="ui.avancarAtalho" disabled><svg><use href="#i-chevron"/></svg></button>
+            <div class="doctab-list" id="docTabs" role="tablist" data-i18n-aria-label="ui.documentosAbertos">
+              <button class="icon-btn doctab-new" id="tabNewDoc" data-i18n-aria-label="ui.novoDocumento" data-i18n-title="ui.novoDocumentoAtalho"><svg><use href="#i-plus"/></svg></button>
+            </div>
+          </div>
+          <!-- Com dois painéis lado a lado, cada um tem o seu cabeçalho: o nome da nota, o estado da gravação e o modo
+               (o cabeçalho de cima passa a servir o painel com o foco) -->
+          <div class="pane-head">
+            <input class="doc-title pane-title" id="paneTitle" data-i18n-aria-label="ui.nomeDocumento" maxlength="120" spellcheck="false" autocomplete="off" readonly>
+            <span class="pane-status" id="paneStatus" aria-live="polite"></span>
+            <div class="mode-seg pane-seg" role="group" data-i18n-aria-label="ui.modoNota">
+              <button data-mode="write" data-i18n-aria-label="ui.modoMarkdown" data-i18n-title="ui.modoMarkdown"><svg><use href="#i-hash"/></svg><span>Markdown</span></button>
+              <button data-mode="live" data-i18n-aria-label="ui.modoFormatado" data-i18n-title="ui.modoFormatado"><svg><use href="#i-pen"/></svg><span data-i18n="ui.formatado"></span></button>
+              <button data-mode="read" data-i18n-aria-label="ui.modoLer" data-i18n-title="ui.modoLer"><svg><use href="#i-book"/></svg><span data-i18n="ui.ler"></span></button>
+            </div>
+            <button class="icon-btn pane-close" id="paneClose" data-i18n-aria-label="ui.fecharPainel" data-i18n-title="ui.fecharPainel"><svg><use href="#i-x"/></svg></button>
+          </div>
+          <div class="conflict" id="conflict" hidden>
+            <p data-i18n="ui.conflito"></p>
+            <div>
+              <button class="btn" id="conflictLoad" data-i18n="ui.carregarServidor"></button>
+              <button class="btn primary" id="conflictKeep" data-i18n="ui.manterMinha"></button>
+            </div>
+          </div>
+          <!-- Notas cifradas: o aviso de uma versão mais antiga do que a que este dispositivo já abriu, ou a nota discreta
+               de uma nota ainda no formato antigo (versão 1) -->
+          <div class="cifra-aviso" id="cipherNotice" role="status" hidden>
+            <p id="cipherNoticeText"></p>
+            <button class="btn" id="cipherNoticeBtn" hidden></button>
+          </div>
+          <!-- Barra de formatação, com ou sem texto selecionado: no computador é fixa, por cima do editor (dá para a
+               desligar nas Definições); num ecrã de toque, ou com a lista em gaveta, fica por cima do teclado enquanto se escreve -->
+          <div class="fmtbar" id="fmtBar" role="toolbar" data-i18n-aria-label="ui.formatacao" hidden>
+            <span class="fmt-group" data-group="history">
+              <button data-fmt="undo" data-i18n-title="ui.anularAtalho" data-i18n-aria-label="ui.anular"><svg><use href="#i-undo"/></svg></button>
+              <button data-fmt="redo" data-i18n-title="ui.refazerAtalho" data-i18n-aria-label="ui.refazer"><svg><use href="#i-redo"/></svg></button>
+            </span>
+            <span class="fmt-group" data-group="line">
+              <button data-menu="titulos" aria-haspopup="listbox" aria-expanded="false" data-i18n-title="ui.tituloNivel" data-i18n-aria-label="ui.titulo"><svg><use href="#i-heading"/></svg><svg class="fmt-caret" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+              <button data-fmt="list" data-i18n-title="ui.lista" data-i18n-aria-label="ui.lista"><svg><use href="#i-list"/></svg></button>
+              <button data-fmt="olist" data-i18n-title="ui.listaNumerada" data-i18n-aria-label="ui.listaNumerada"><svg><use href="#i-olist"/></svg></button>
+              <button data-fmt="task" data-i18n-title="ui.tarefa" data-i18n-aria-label="ui.tarefa"><svg><use href="#i-check"/></svg></button>
+              <button data-fmt="quote" data-i18n-title="ui.citacao" data-i18n-aria-label="ui.citacao"><svg><use href="#i-quote"/></svg></button>
+            </span>
+            <span class="fmt-group" data-group="inline">
+              <button data-fmt="bold" data-i18n-title="ui.negritoAtalho" data-i18n-aria-label="ui.negrito"><svg><use href="#i-bold"/></svg></button>
+              <button data-fmt="italic" data-i18n-title="ui.italicoAtalho" data-i18n-aria-label="ui.italico"><svg><use href="#i-italic"/></svg></button>
+              <button data-fmt="strike" data-i18n-title="ui.riscadoAtalho" data-i18n-aria-label="ui.riscado"><svg><use href="#i-strike"/></svg></button>
+              <button data-fmt="code" data-i18n-title="ui.codigo" data-i18n-aria-label="ui.codigo"><svg><use href="#i-code"/></svg></button>
+              <button data-fmt="link" data-i18n-title="ui.ligacaoAtalho" data-i18n-aria-label="ui.ligacao"><svg><use href="#i-link"/></svg></button>
+              <button data-fmt="wiki" data-i18n-title="ui.ligacaoNotaAtalho" data-i18n-aria-label="ui.ligacaoNota"><svg><use href="#i-file"/></svg></button>
+            </span>
+            <span class="fmt-group" data-group="insert">
+              <button class="fmt-text" data-menu="inserir" aria-haspopup="listbox" aria-expanded="false" data-i18n-title="ui.inserirTitulo" data-i18n-aria-label="ui.inserir"><svg><use href="#i-plus"/></svg><span data-i18n="ui.inserir"></span><svg class="fmt-caret" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            </span>
+          </div>
+          <div class="workspace" id="workspace">
+            <!-- Nota cifrada por abrir: no lugar do editor e da pré-visualização, pede a frase-passe -->
+            <section class="lock-pane" id="lockPane" aria-labelledby="lockTitle" hidden>
+              <form class="lock-box" id="lockForm">
+                <!-- Para os gestores de passwords: a frase-passe é a desta nota (e não a password da conta da app) -->
+                <input type="text" id="lockUser" name="username" autocomplete="username" readonly hidden aria-hidden="true" tabindex="-1">
+                <svg class="lock-icon" aria-hidden="true"><use href="#i-lock"/></svg>
+                <h2 id="lockTitle" data-i18n="ui.notaCifrada"></h2>
+                <p data-i18n="ui.notaCifradaTexto"></p>
+                <input type="password" id="lockInput" name="password" data-i18n-aria-label="ui.frasePasseNota" data-i18n-placeholder="ui.frasePasse" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+                <p class="lock-error" id="lockError" role="alert" hidden></p>
+                <button class="btn primary" id="lockBtn"><svg><use href="#i-unlock"/></svg><span data-i18n="ui.desbloquear"></span></button>
+                <!-- Só quando um ficheiro da versão 1 foi recusado (ver «v1Held» em app.js) -->
+                <button type="button" class="btn" id="lockForce" hidden data-i18n="ui.abrirMesmoAssim"></button>
+              </form>
+            </section>
+            <section class="pane editor-pane">
+              <div class="editor-host" id="editorHost"></div>
+            </section>
+            <div class="splitter" id="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="previewPane"
+                 data-i18n-aria-label="ui.divisao" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50"
+                 data-i18n-title="ui.divisaoTitulo"></div>
+            <section class="pane preview-pane" id="previewPane">
+              <article class="sheet" id="preview"></article>
+            </section>
+          </div>
+        </section>
       </div>
 
       <section class="start-page" id="startPage" data-i18n-aria-label="ui.inicio" hidden></section>
@@ -276,76 +344,6 @@
       <section class="tasks-page" id="tasksPage" data-i18n-aria-label="ui.tarefas" hidden></section>
       <section class="help-page" id="helpPage" data-i18n-aria-label="ui.apiMcp" hidden></section>
 
-      <!-- Barra de formatação, com ou sem texto selecionado: no computador é fixa, por cima do editor (dá para a
-           desligar nas Definições); num ecrã de toque, ou com a lista em gaveta, fica por cima do teclado enquanto se escreve -->
-      <div class="fmtbar" id="fmtBar" role="toolbar" data-i18n-aria-label="ui.formatacao" hidden>
-        <span class="fmt-group" data-group="history">
-          <button data-fmt="undo" data-i18n-title="ui.anularAtalho" data-i18n-aria-label="ui.anular"><svg><use href="#i-undo"/></svg></button>
-          <button data-fmt="redo" data-i18n-title="ui.refazerAtalho" data-i18n-aria-label="ui.refazer"><svg><use href="#i-redo"/></svg></button>
-        </span>
-        <span class="fmt-group" data-group="line">
-          <button data-menu="titulos" aria-haspopup="listbox" aria-expanded="false" data-i18n-title="ui.tituloNivel" data-i18n-aria-label="ui.titulo"><svg><use href="#i-heading"/></svg><svg class="fmt-caret" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-          <button data-fmt="list" data-i18n-title="ui.lista" data-i18n-aria-label="ui.lista"><svg><use href="#i-list"/></svg></button>
-          <button data-fmt="olist" data-i18n-title="ui.listaNumerada" data-i18n-aria-label="ui.listaNumerada"><svg><use href="#i-olist"/></svg></button>
-          <button data-fmt="task" data-i18n-title="ui.tarefa" data-i18n-aria-label="ui.tarefa"><svg><use href="#i-check"/></svg></button>
-          <button data-fmt="quote" data-i18n-title="ui.citacao" data-i18n-aria-label="ui.citacao"><svg><use href="#i-quote"/></svg></button>
-        </span>
-        <span class="fmt-group" data-group="inline">
-          <button data-fmt="bold" data-i18n-title="ui.negritoAtalho" data-i18n-aria-label="ui.negrito"><svg><use href="#i-bold"/></svg></button>
-          <button data-fmt="italic" data-i18n-title="ui.italicoAtalho" data-i18n-aria-label="ui.italico"><svg><use href="#i-italic"/></svg></button>
-          <button data-fmt="strike" data-i18n-title="ui.riscadoAtalho" data-i18n-aria-label="ui.riscado"><svg><use href="#i-strike"/></svg></button>
-          <button data-fmt="code" data-i18n-title="ui.codigo" data-i18n-aria-label="ui.codigo"><svg><use href="#i-code"/></svg></button>
-          <button data-fmt="link" data-i18n-title="ui.ligacaoAtalho" data-i18n-aria-label="ui.ligacao"><svg><use href="#i-link"/></svg></button>
-          <button data-fmt="wiki" data-i18n-title="ui.ligacaoNotaAtalho" data-i18n-aria-label="ui.ligacaoNota"><svg><use href="#i-file"/></svg></button>
-        </span>
-        <span class="fmt-group" data-group="insert">
-          <button class="fmt-text" data-menu="inserir" aria-haspopup="listbox" aria-expanded="false" data-i18n-title="ui.inserirTitulo" data-i18n-aria-label="ui.inserir"><svg><use href="#i-plus"/></svg><span data-i18n="ui.inserir"></span><svg class="fmt-caret" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-        </span>
-      </div>
-      <div class="workspace" id="workspace">
-        <!-- Nota cifrada por abrir: no lugar do editor e da pré-visualização, pede a frase-passe -->
-        <section class="lock-pane" id="lockPane" aria-labelledby="lockTitle" hidden>
-          <form class="lock-box" id="lockForm">
-            <!-- Para os gestores de passwords: a frase-passe é a desta nota (e não a password da conta da app) -->
-            <input type="text" id="lockUser" name="username" autocomplete="username" readonly hidden aria-hidden="true" tabindex="-1">
-            <svg class="lock-icon" aria-hidden="true"><use href="#i-lock"/></svg>
-            <h2 id="lockTitle" data-i18n="ui.notaCifrada"></h2>
-            <p data-i18n="ui.notaCifradaTexto"></p>
-            <input type="password" id="lockInput" name="password" data-i18n-aria-label="ui.frasePasseNota" data-i18n-placeholder="ui.frasePasse" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
-            <p class="lock-error" id="lockError" role="alert" hidden></p>
-            <button class="btn primary" id="lockBtn"><svg><use href="#i-unlock"/></svg><span data-i18n="ui.desbloquear"></span></button>
-            <!-- Só quando um ficheiro da versão 1 foi recusado (ver «v1Held» em app.js) -->
-            <button type="button" class="btn" id="lockForce" hidden data-i18n="ui.abrirMesmoAssim"></button>
-          </form>
-        </section>
-        <section class="pane editor-pane">
-          <div class="editor-host" id="editorHost"></div>
-        </section>
-        <div class="splitter" id="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="previewPane"
-             data-i18n-aria-label="ui.divisao" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50"
-             data-i18n-title="ui.divisaoTitulo"></div>
-        <section class="pane preview-pane" id="previewPane">
-          <article class="sheet" id="preview"></article>
-        </section>
-        <section class="side-pane" id="sidePane" data-i18n-aria-label="ui.notaAoLado" hidden>
-          <div class="side-head">
-            <button class="side-name" id="sideName" data-i18n-title="ui.abrirEsquerda"></button>
-            <span class="side-status" id="sideStatus" aria-live="polite"></span>
-            <div class="seg side-seg" role="group" data-i18n-aria-label="ui.modoNotaAoLado">
-              <button data-side-mode="write" data-i18n-aria-label="ui.escrever" data-i18n-title="ui.escrever"><svg><use href="#i-pen"/></svg></button>
-              <button data-side-mode="read" data-i18n-aria-label="ui.ler" data-i18n-title="ui.ler"><svg><use href="#i-book"/></svg></button>
-            </div>
-            <button class="icon-btn" id="sideSwap" data-i18n-aria-label="ui.trocarLado" data-i18n-title="ui.trocarLado"><svg><use href="#i-swap"/></svg></button>
-            <button class="icon-btn" id="sideClose" data-i18n-aria-label="ui.fecharNotaAoLado" data-i18n-title="ui.fecharNotaAoLado"><svg><use href="#i-x"/></svg></button>
-          </div>
-          <div class="side-conflict" id="sideConflict" hidden>
-            <span data-i18n="ui.notaMudou"></span>
-            <button class="btn" id="sideReload" data-i18n="ui.carregarServidor"></button>
-          </div>
-          <div class="side-scroll" id="sideScroll"><article class="sheet" id="sidePreview"></article></div>
-          <div class="editor-host side-editor" id="sideEditorHost" hidden></div>
-        </section>
-      </div>
       <footer class="statusbar">
         <span class="status" id="status" aria-live="polite"></span>
         <span class="stats" id="stats"></span>
