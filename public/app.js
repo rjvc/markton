@@ -542,7 +542,7 @@
     const seq = ++g.renderSeq;
     const text = g.editor.getValue();
     const path = pathOf(g);
-    const done = () => { if (g === G && !quietSwap) { renderOutline(); tapHint.update(); } };
+    const done = () => { if (g === G && !quietSwap) renderOutline(); };
     if (!path) {
       g.preview.replaceChildren(el('div', { class: 'empty-state' }, el('h2', { text: t('app.docs.semDocumento') }), el('p', { text: t('app.docs.semDocumentoDica') })));
       done();
@@ -1482,7 +1482,6 @@
     els.body.classList.toggle('at-tasks', page === 'tasks');
     els.body.classList.toggle('at-help', page === 'help');
     els.body.classList.toggle('at-page', Boolean(page));
-    tapHint.update();
     $('#settingsPage').hidden = page !== 'settings';
     $('#tasksPage').hidden = page !== 'tasks';
     $('#helpPage').hidden = page !== 'help';
@@ -2869,7 +2868,6 @@
     els.body.classList.toggle('note-locked', state.locked);
     G.root.classList.toggle('note-locked', state.locked);
     lockEls.pane.hidden = !state.locked;
-    tapHint.update();
     if (!state.locked) { lockEls.input.value = ''; lockEls.error.hidden = true; }
     if (!state.cifrada && state.cipherNotice && state.cipherNotice.kind !== 'texto') state.cipherNotice = null;
     if (state.cifrada && state.cipherNotice && state.cipherNotice.kind === 'texto') state.cipherNotice = null;
@@ -6594,7 +6592,6 @@ ${clone.innerHTML}
     editor.setLive(on);
     scheduleFormatBar();
     syncModeSeg();
-    tapHint.update();
   }
   function setLive(on, { save = !isSplit() } = {}) {
     state.live = on;
@@ -6609,139 +6606,6 @@ ${clone.innerHTML}
     setMode(on ? 'live' : 'read');
     if (on && state.path) editor.focus();
   }
-
-  /* ---------- Ler: duplo toque (ou duplo clique) para editar ---------- */
-
-  // No modo Ler, tocar duas vezes no texto passa para Formatado com o cursor nesse sítio. Um toque normal
-  // continua a seguir ligações, marcar tarefas e mexer nas propriedades: o primeiro toque nunca é retido, e um
-  // duplo toque em cima desses elementos não conta. Arrastar, tocar longamente (seleção no telemóvel) ou um
-  // segundo toque longe do primeiro também não. Com o rato, o duplo clique deixa a palavra selecionada no
-  // editor, por isso copiá-la continua a funcionar; arrastar para selecionar fica como estava.
-  const TAP = { ms: 350, move: 10, gap: 30 };
-  const NOT_TEXT = 'a, button, input, textarea, select, summary, iframe, video, audio, [contenteditable], .props, .code-copy, .pdf-embed, .vista, .mermaid';
-  const tap = { down: null, last: null, touchAt: 0, eat: 0 };
-  const wordRe = /[\p{L}\p{N}_]/u;
-  // Onde, no Markdown, fica o ponto tocado na pré-visualização: o bloco de topo diz a primeira linha (data-line)
-  // e, dentro dele, procura-se a mesma ocorrência da palavra tocada. Sem palavra (ou sem a encontrar), o início do bloco.
-  function sourcePointAt(x, y) {
-    let node = null; let offset = 0;
-    if (document.caretPositionFromPoint) { const c = document.caretPositionFromPoint(x, y); if (c) { node = c.offsetNode; offset = c.offset; } }
-    else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; offset = r.startOffset; } }
-    const at = document.elementFromPoint(x, y);
-    const start = (node && node.nodeType === 3 ? node.parentElement : node) || at;
-    let block = start && start.closest('[data-line]');
-    while (block && block.parentElement && block.parentElement.closest('[data-line]') && block.parentElement !== els.preview) block = block.parentElement.closest('[data-line]');
-    if (!block || !els.preview.contains(block)) return null;
-    const text = editor.getValue();
-    const lines = text.split('\n');
-    const first = Number(block.dataset.line) || 0;
-    const tops = [...els.preview.querySelectorAll('[data-line]')].filter((n) => !n.parentElement.closest('[data-line]')).map((n) => Number(n.dataset.line));
-    const next = tops.filter((l) => l > first).sort((a, b) => a - b)[0] ?? lines.length;
-    const from = lines.slice(0, first).reduce((n, l) => n + l.length + 1, 0);
-    const to = Math.min(text.length, lines.slice(0, next).reduce((n, l) => n + l.length + 1, 0));
-    const src = text.slice(from, to);
-    const fallback = { anchor: from, head: from };
-    if (!node || node.nodeType !== 3 || !block.contains(node)) return fallback;
-    const s = node.data;
-    let a = offset; let b = offset;
-    while (a > 0 && wordRe.test(s[a - 1])) a--;
-    while (b < s.length && wordRe.test(s[b])) b++;
-    if (a === b) return fallback;
-    const word = s.slice(a, b);
-    // quantas vezes a palavra aparece no bloco antes desta (para escolher a mesma no Markdown)
-    const before = document.createRange();
-    before.setStart(block, 0);
-    before.setEnd(node, a);
-    let k = 0; let i = -1;
-    const shown = before.toString();
-    while ((i = shown.indexOf(word, i + 1)) !== -1) k++;
-    const hits = [];
-    i = -1;
-    while ((i = src.indexOf(word, i + 1)) !== -1) hits.push(i);
-    if (!hits.length) return fallback;
-    const hit = hits[Math.min(k, hits.length - 1)];
-    return { anchor: from + hit + (offset - a), head: from + hit + (offset - a), word: { from: from + hit, to: from + hit + word.length } };
-  }
-  function editAt(x, y, { selectWord = false } = {}) {
-    if (!state.path || state.locked || currentMode() !== 'read') return false;
-    const p = sourcePointAt(x, y);
-    const top = y - els.previewPane.getBoundingClientRect().top; // o sítio tocado fica à mesma altura no editor
-    tapHint.done();
-    setMode('live');
-    // tudo já, dentro do próprio toque: só assim o telemóvel abre o teclado
-    if (p) {
-      const sel = selectWord && p.word ? { anchor: p.word.from, head: p.word.to } : p;
-      editor.placeCursor(sel.anchor, sel.head, Math.max(8, top - 24));
-    }
-    editor.focus();
-    return true;
-  }
-  // (o texto de uma tarefa está num <label>: só conta se a caixa não se puder marcar, como no Ler)
-  const tapTarget = (e) => e.target instanceof Element && els.preview.contains(e.target) && !e.target.closest(NOT_TEXT)
-    && !e.target.closest('label')?.querySelector('input:not([disabled])');
-  // (as duas pré-visualizações: um toque dá antes o foco ao painel dele)
-  for (const pane of groups.map((g) => g.previewPane)) {
-    pane.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch' || !e.isPrimary) { tap.down = null; return; }
-      tap.down = { x: e.clientX, y: e.clientY, t: e.timeStamp };
-    });
-    pane.addEventListener('pointercancel', () => { tap.down = null; tap.last = null; });
-    pane.addEventListener('pointerup', (e) => {
-      if (e.pointerType !== 'touch') return;
-      tap.touchAt = Date.now();
-      const d = tap.down;
-      tap.down = null;
-      // um toque é curto e não se arrasta; um toque longo é para selecionar texto
-      if (!d || !e.isPrimary || e.timeStamp - d.t > TAP.ms || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP.move || !tapTarget(e)) { tap.last = null; return; }
-      const prev = tap.last;
-      if (prev && e.timeStamp - prev.t <= TAP.ms && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= TAP.gap) {
-        tap.last = null;
-        if (window.getSelection()?.toString().trim() && !window.getSelection().isCollapsed && prev.sel) return; // havia texto selecionado: o toque é para o largar
-        window.getSelection()?.removeAllRanges();
-        if (editAt(e.clientX, e.clientY)) tap.eat = e.timeStamp;
-        return;
-      }
-      tap.last = { x: e.clientX, y: e.clientY, t: e.timeStamp, sel: Boolean(window.getSelection()?.toString().trim()) };
-    });
-    // O segundo toque não chega a ser um clique: o editor aparece por baixo do dedo, e o clique cairia nele
-    // (numa caixa de tarefa desenhada, marcava-a)
-    pane.addEventListener('touchend', (e) => {
-      if (tap.eat && e.timeStamp - tap.eat < 300) e.preventDefault();
-      tap.eat = 0;
-    });
-    pane.addEventListener('dblclick', (e) => {
-      if (Date.now() - tap.touchAt < 800) return; // já tratado pelo toque
-      if (!tapTarget(e)) return;
-      editAt(e.clientX, e.clientY, { selectWord: true });
-    });
-  }
-
-  // Dica discreta, uma vez por nota (e só até ser fechada ou usada): «Toca duas vezes para editar»
-  const TAP_HINT_KEY = 'markton:dica-duplo-toque';
-  const tapHint = {
-    el: null, seen: new Set(), timer: 0,
-    off: () => store.get(TAP_HINT_KEY) === 'fechada',
-    update() {
-      const ok = !this.off() && currentMode() === 'read' && Boolean(state.path) && !state.locked && !els.body.classList.contains('at-page');
-      if (!ok || this.path !== state.path) this.hide();
-      if (!ok || this.seen.has(state.path)) return;
-      this.seen.add(state.path);
-      this.path = state.path;
-      if (!this.el) {
-        this.el = el('div', { class: 'tap-hint', role: 'status' },
-          el('span', { class: 'tap-hint-text' }),
-          el('button', { class: 'tap-hint-close', 'aria-label': t('app.modos.fecharDica'), title: t('app.modos.naoMostrar'), onclick: () => this.done() }, icon('i-x')));
-      }
-      if (this.el.parentNode !== els.previewPane) els.previewPane.append(this.el); // (no painel com o foco)
-      this.el.querySelector('.tap-hint-text').textContent = t(coarse.matches ? 'app.modos.tocaDuas' : 'app.modos.duploClique');
-      this.el.hidden = false;
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.hide(), 8000);
-    },
-    hide() { clearTimeout(this.timer); if (this.el) this.el.hidden = true; },
-    // fechada ou usada: não volta a aparecer
-    done() { store.set(TAP_HINT_KEY, 'fechada'); this.hide(); }
-  };
 
   function setSidebar(collapsed) {
     els.body.classList.toggle('sidebar-collapsed', collapsed);

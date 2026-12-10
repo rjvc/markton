@@ -37,7 +37,7 @@ Each note opens in one of four modes, from the switch in the header (`Ctrl+E` mo
 - **Markdown**: the source, in a CodeMirror 6 editor with syntax highlighting, list continuation and find and replace.
 - **Split** (wide screens): Markdown and the preview side by side, with synced scrolling.
 - **Formatted**: you write straight into the formatted text. The Markdown only shows on the line you are editing, and the `.md` file stays exactly as you typed it.
-- **Read**: the rendered note. Double-click (or double-tap) anywhere to start editing at that spot.
+- **Read**: the rendered note, read-only. Clicks select text as usual (double-click a word, triple-click a paragraph); switch to Formatted or Markdown with the mode control in the header to edit.
 
 The preview renders tables, task lists, math (KaTeX), Mermaid diagrams, code with syntax highlighting, images and PDFs. Notes link to each other with `[[Note]]`, `[[Note#Heading]]` or `[[Note|text]]`, and `![[Note]]` embeds one note in another. The *About this note* panel shows the outline, the backlinks, unlinked mentions, properties and tags.
 

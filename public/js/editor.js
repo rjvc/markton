@@ -514,12 +514,6 @@
       focus() { view.focus(); },
       hasFocus: () => view.hasFocus,
       moveToEnd() { const end = view.state.doc.length; view.dispatch({ selection: { anchor: end }, scrollIntoView: true }); view.focus(); },
-      // Cursor (ou seleção) num sítio, com essa linha a `y` px do topo da área visível (duplo toque no Ler)
-      placeCursor(anchor, head = anchor, y = 8) {
-        const n = view.state.doc.length;
-        const a = Math.max(0, Math.min(anchor, n)); const h = Math.max(0, Math.min(head, n));
-        view.dispatch({ selection: EditorSelection.range(a, h), effects: EditorView.scrollIntoView(h, { y: 'start', yMargin: y }) });
-      },
       setCursor(pos) { view.dispatch({ selection: { anchor: Math.max(0, Math.min(pos, view.state.doc.length)) }, scrollIntoView: true }); view.focus(); },
       insert, wrap, prefixLines, insertBlock, applyInsert,
       // Sem seleção, seleciona a palavra onde está o cursor (se estiver numa)
