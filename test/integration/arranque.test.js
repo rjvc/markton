@@ -72,8 +72,10 @@ test('com autenticação não há aviso de ALLOW_NO_AUTH', async (t) => {
   assert.doesNotMatch(srv.output(), /authentication is OFF/);
 });
 
-test('sem AUTH_USER e AUTH_PASS (nem ALLOW_NO_AUTH) o servidor recusa arrancar', async () => {
-  await assert.rejects(startServer({ env: { AUTH_USER: '', AUTH_PASS: '' } }), /AUTH_USER e AUTH_PASS são obrigatórios/);
+// (sem nenhuma das duas, nem ALLOW_NO_AUTH, arranca o assistente do primeiro arranque: test/integration/configurar.test.js)
+test('só uma de AUTH_USER e AUTH_PASS: o servidor recusa arrancar', async () => {
+  await assert.rejects(startServer({ env: { AUTH_USER: 'eu', AUTH_PASS: '' } }), /Define AUTH_USER e AUTH_PASS \(os dois\) ou nenhum/);
+  await assert.rejects(startServer({ env: { AUTH_USER: '', AUTH_PASS: 'password-de-teste-longa' } }), /Define AUTH_USER e AUTH_PASS \(os dois\) ou nenhum/);
 });
 
 test('variáveis com o nome antigo (em português): continuam a valer, com um aviso no log que diz o nome novo', async (t) => {

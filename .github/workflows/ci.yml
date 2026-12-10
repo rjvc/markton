@@ -104,13 +104,25 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/docs)" = "401"
           docker logs markton
           docker rm -f markton
-      # Both Compose files live in deploy/: the minimal one (published image) and the Coolify one (builds from the repository)
-      - name: Compose files are valid and refuse to start without AUTH_USER
+      # Without AUTH_USER and AUTH_PASS: setup mode (the wizard), with the setup code in the log and the API closed
+      - name: Start without an account and check the setup wizard
+        run: |
+          docker run -d --name markton -p 3000:3000 markton:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/docs)" = "503"
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:3000/)" = "http://127.0.0.1:3000/configurar"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/configurar)" = "200"
+          docker logs markton 2>&1 | grep -E 'Setup code / .*: [2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$'
+          docker rm -f markton
+      # Both Compose files live in deploy/: the minimal one (published image) and the Coolify one (builds from the repository).
+      # The account is optional in both (without it, the setup wizard creates it)
+      - name: Compose files are valid, with and without the account
         run: |
           AUTH_USER=ci AUTH_PASS=password-de-ci-longa docker compose -f deploy/docker-compose.yml config -q
           AUTH_USER=ci docker compose --project-directory . -f deploy/docker-compose.coolify.yml config -q
           for f in deploy/docker-compose.yml deploy/docker-compose.coolify.yml; do
-            if AUTH_PASS=password-de-ci-longa docker compose --project-directory . -f "$f" config -q 2>/dev/null; then echo "$f accepts a missing AUTH_USER"; exit 1; fi
+            env -u AUTH_USER -u AUTH_PASS docker compose --project-directory . -f "$f" config -q
           done
       # Like Coolify (Base Directory /, Docker Compose Location /deploy/docker-compose.coolify.yml): Compose runs at the
       # repository root, not in deploy/, and the build context must be the root (".." would leave the repository)
