@@ -49,7 +49,7 @@
       { id: 'mcp', recurso: 'tokens' }, { id: 'api-rest', recurso: 'tokens' }
     ] },
     { id: 'dados', icon: 'i-archive', opcoes: [
-      { id: 'backup-zip' }, { id: 'backup-git' }, { id: 'importar', linha: true }, { id: 'espaco' }, { id: 'media', recurso: 'espaco' }
+      { id: 'backup-zip' }, { id: 'restaurar' }, { id: 'backup-git' }, { id: 'importar', linha: true }, { id: 'espaco' }, { id: 'media', recurso: 'espaco' }
     ] },
     { id: 'sem-ligacao', icon: 'i-cloud', opcoes: [{ id: 'estado-ligacao' }, { id: 'por-enviar' }, { id: 'copia-offline' }, { id: 'guardado', linha: true }] },
     { id: 'lixo', icon: 'i-trash', opcoes: [{ id: 'lixo' }] },

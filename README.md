@@ -193,7 +193,7 @@ Then ask, in Claude Code, something like *"Read my note Website relaunch and add
 - **Folder colours**: **⋯ → Color** on a folder picks one of 8 colours (the same as the spaces'), or none. The colour is saved in that space's configuration, and it stays when the folder is renamed, moved to another space or restored from the trash.
 - **Work with several notes**: tabs with a preview tab, back and forward history, and two notes side by side on wide screens.
 - **Links stay right**: renaming or moving a note updates every `[[link]]` to it; unlinked mentions can be linked with one click.
-- **Import and export**: import `.md` files or a whole folder of notes, with the images they use; export a note as Markdown, HTML (images included) or PDF; download everything as a `.zip`.
+- **Import and export**: import `.md` files or a whole folder of notes, with the images they use; export a note as Markdown, HTML (images included) or PDF; download everything as a `.zip`, and restore that `.zip` (or merge it) on this or another server from **Settings → Data and backup**, or by dropping it on the window.
 - **Images and PDFs**: paste, drag or pick them; they are stored next to the notes.
 - **Sync**: the app saves as you type, checks for changes from other devices every 20 seconds, and warns about conflicts.
 - **Sign-in**: a password, plus optional two-step verification with an authenticator app (TOTP) or passkeys, recovery codes, "remember this device" and a list of active sessions.
@@ -326,9 +326,18 @@ Some settings live in the app and apply on every device: the templates and journ
 
 The status, the last error and a *Back up now* button are in **Settings → Data and backup**.
 
-**Manual.** **Settings → Data and backup → Back up everything (.zip)** downloads every note (as `.md`, in their folders) with the images and PDFs. On the server, copying the data folder is enough: each note is a `.md` file in its folder, images and PDFs are in `.media`, the version history in `.historico` and the trash in `.lixo`.
+**Manual (.zip).** **Settings → Data and backup → Back up everything (.zip)** downloads all the content and preferences: the notes and folders of every space (as `.md`; encrypted notes stay encrypted), the images and PDFs, the version history, the trash, the list of spaces and their settings, the favourites, the public links, the synced settings (templates and journal folders, images from other sites, folder colours) and a manifest (`.markton-backup.json`: format, Markton version, date). On the server, copying the data folder also works: each note is a `.md` file in its folder, images and PDFs are in `.media`, the version history in `.historico` and the trash in `.lixo`.
 
-**Restore.** On a new server, clone the backup repository into the data folder with `git clone -c core.symlinks=false …` and start Markton.
+**What a backup never has.** The password, two-step verification (TOTP and recovery codes), passkeys, sessions and remembered devices, API tokens and the server's session key. They only make sense on the instance that created them, and a lost `.zip` must not let anyone in; passkeys are also tied to the server's domain. After restoring on another server you keep that server's password and sign-in, and create new API tokens there.
+
+**Restore a .zip.** **Settings → Data and backup → Restore backup (.zip)**, or drop the `.zip` on the window. Markton checks the whole file first (unsafe paths, symbolic links, unsupported compression or encryption, invalid JSON, invalid space names, at most 100,000 files and 2 GB unpacked, counted while unpacking) and shows a summary: date and version of the backup, notes, spaces, images, history and trash. Then:
+
+- **Merge** adds what doesn't exist and replaces nothing. A note that already exists with different text comes in as *Name (2)*; identical notes are skipped. Older `.zip` files that only have notes are always merged.
+- **Replace everything** (you type a confirmation word) leaves exactly what's in the backup. Your current notes, folders, `.media`, `.historico`, `.lixo` and settings, favourites and public links are moved, untouched, to a `.restauro-<date>` folder inside the data folder. Your password, 2FA, passkeys, sessions and tokens stay as they are, so you stay signed in.
+
+The swap is all or nothing: if something fails half way (or the server stops), everything goes back to how it was, on the spot or at the next start. To undo a *Replace everything*, stop the server, move the notes, folders, `.media`, `.historico`, `.lixo` and the `.markton-config.json`, `.markton-meta.json` and `.markton-partilhas.json` files out of the data folder, move everything inside `.restauro-<date>` back into it, and start the server. Delete `.restauro-<date>` when you no longer need it.
+
+**Restore from the git repository.** On a new server, clone the backup repository into the data folder with `git clone -c core.symlinks=false …` and start Markton.
 
 ## Encrypted notes
 

@@ -8,6 +8,7 @@ const zlib = require('node:zlib');
 const { createStore } = require('./lib/store');
 const espacos = require('./public/js/espacos.js');
 const { zipWriter } = require('./lib/zip');
+const { createRestore } = require('./lib/restauro');
 const { createSecurity } = require('./lib/security');
 const { createBackup } = require('./lib/backup');
 const webauthn = require('./lib/webauthn');
@@ -529,6 +530,8 @@ function sendJson(res, status, obj) {
 }
 
 const store = createStore(DATA_DIR);
+// Repor um backup .zip (Definições › Dados e backup): lib/restauro.js
+const restore = createRestore({ dataDir: DATA_DIR, store });
 const backup = createBackup({
   dataDir: DATA_DIR,
   repo: process.env.BACKUP_GIT_REPO || '',
@@ -874,7 +877,7 @@ async function handleApi(req, res, url) {
     allow(req, 'GET');
     // Em fluxo: cada ficheiro vai para a resposta antes de se ler o seguinte (a memória não cresce com os anexos)
     const stamp = new Date().toISOString().slice(0, 10);
-    const entries = store.backupEntries();
+    const entries = store.backupEntries({ app: APP_VERSION });
     const first = await entries.next(); // (um erro antes de começar ainda dá uma resposta de erro normal)
     res.writeHead(200, headersFor(res, {
       'Content-Type': 'application/zip',
@@ -892,6 +895,32 @@ async function handleApi(req, res, url) {
       console.error('Backup .zip interrompido:', e);
       return res.destroy();
     }
+  }
+
+  // Repor um backup .zip, em dois passos (lib/restauro.js): POST /api/restauro com o .zip valida-o e devolve o resumo;
+  // POST /api/restauro/<id> com { modo: 'substituir' | 'juntar' } repõe-o (DELETE desiste). Só com a sessão do browser.
+  if (resource === 'restauro' && parts.length === 2) {
+    allow(req, 'POST');
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (!['application/zip', 'application/x-zip-compressed', 'application/octet-stream'].includes(type)) fail(415, 'erro.restauro.soZip');
+    try {
+      return sendJson(res, 200, await restore.prepare(req));
+    } catch (e) {
+      req.resume(); // (o resto do .zip é lido e deitado fora, para a resposta de erro chegar)
+      throw e;
+    }
+  }
+  if (resource === 'restauro' && parts.length === 3) {
+    allow(req, 'POST', 'DELETE');
+    if (req.method === 'DELETE') { await restore.cancel(parts[2]); return sendJson(res, 200, { ok: true }); }
+    const body = await readBody(req);
+    if (body.modo !== 'substituir' && body.modo !== 'juntar') fail(400, 'erro.restauro.modo');
+    // (substituir tudo só com a confirmação escrita na app)
+    if (body.modo === 'substituir' && body.confirmado !== true) fail(400, 'erro.restauro.confirmar');
+    const result = await restore.apply(parts[2], body.modo);
+    applyImagePolicy(await store.getConfig());
+    console.log(`Backup reposto (${body.modo}): ${result.notas} nota(s)` + (result.copia ? `; o que havia antes está em ${result.copia}` : ''));
+    return sendJson(res, 200, result);
   }
 
   fail(404, 'erro.rotaInexistente');
@@ -1752,6 +1781,14 @@ function startupWarnings() {
     if (rec.ignorados.length) console.warn(`AVISO: diário(s) de um movimento ou de uma união de espaços a meio que não foi possível acabar nem desfazer (${rec.ignorados.join(', ')}). Ficam na pasta de dados, com os ficheiros que referem.`);
   } catch (e) {
     console.error('ERRO: notas cifradas: não foi possível ver os movimentos a meio ao arrancar (o servidor arranca na mesma):', e && e.stack ? e.stack : e);
+  }
+  // Uma reposição de backup que ficou a meio: desfaz-se (lib/restauro.js); os .zip preparados e não repostos vão-se
+  try {
+    const r = await restore.recover();
+    if (r.desfeito) console.log('Backup: uma reposição que ficou a meio foi desfeita (tudo voltou ao estado de antes)');
+    if (r.ignorado) console.warn('AVISO: backup: o diário de uma reposição a meio (.restauro-diario.json) não é válido. Fica na pasta de dados, com as pastas .restauro-tmp-*.');
+  } catch (e) {
+    console.error('ERRO: backup: não foi possível ver se ficou uma reposição a meio (o servidor arranca na mesma):', e && e.stack ? e.stack : e);
   }
   applyImagePolicy(await store.getConfig());
   const swVersion = await buildServiceWorker();

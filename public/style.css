@@ -1164,6 +1164,8 @@ select, .share-url {
 .share-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; font-size: 12px; color: var(--graphite); }
 .share-btns { display: flex; gap: 6px; }
 .share-btns .btn { min-height: 32px; padding: 0 9px; font-size: 12.5px; }
+.restore-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
+#restoreSummary .share-btns { flex-wrap: wrap; justify-content: flex-end; }
 .btn.danger-outline { color: var(--danger); }
 .btn.danger-outline:hover { border-color: var(--danger); }
 
