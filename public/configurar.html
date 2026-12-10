@@ -100,12 +100,28 @@
         <div class="mfa-links"><span></span><button type="button" class="link-btn" id="mfaSkip" data-i18n="configurar.saltar"></button></div>
       </div>
 
-      <!-- 4. O backup (opcional) -->
-      <div class="setup-pane" data-passo="backup" hidden>
+      <!-- 4. O backup (opcional): a mesma API das Definições › Dados e backup (/api/backup/config) -->
+      <form class="setup-pane" data-passo="backup" id="backupForm" novalidate hidden>
         <p class="login-sub" data-i18n="configurar.backupTexto"></p>
-        <a class="btn login-submit" id="backupLink" href="/#/definicoes/dados"><svg><use href="#i-archive"/></svg><span class="label" data-i18n="configurar.backupAbrir"></span></a>
+        <p class="setup-note" id="backupEnv" data-i18n="app.backupGit.ambiente" hidden></p>
+        <p class="setup-note" id="backupPrivado" data-i18n="app.backupGit.privados" hidden></p>
+        <div id="backupFields">
+          <div class="field">
+            <label for="backupUrl" data-i18n="app.restauroGit.url"></label>
+            <input id="backupUrl" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2000" placeholder="https://github.com/…/….git">
+          </div>
+          <div class="field">
+            <label for="backupToken" data-i18n="app.restauroGit.token"></label>
+            <input id="backupToken" type="password" autocomplete="new-password" maxlength="1000">
+          </div>
+          <p class="setup-note" data-i18n="app.backupGit.tokenNota"></p>
+        </div>
+        <div class="login-error" id="backupError" role="alert" hidden><svg><use href="#i-alert"/></svg><span></span></div>
+        <p class="setup-ok" id="backupOk" role="status" hidden><svg><use href="#i-check"/></svg><span></span></p>
+        <button type="button" class="btn login-submit" id="backupTest"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="app.backupGit.testar"></span></button>
+        <button class="btn primary login-submit" id="backupSave" type="submit"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="configurar.backupGuardar"></span></button>
         <div class="mfa-links"><span></span><button type="button" class="link-btn" id="backupSkip" data-i18n="configurar.saltar"></button></div>
-      </div>
+      </form>
 
       <!-- 5. Pronto -->
       <div class="setup-pane" data-passo="fim" hidden>

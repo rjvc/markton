@@ -51,7 +51,7 @@ test('nada da rede interna: endereços privados, loopback, link-local, IPv6 loca
     await rejects(checkUrl('https://git.exemplo.pt/a.git', { lookup: lookupTo(...addrs) }), 'erro.restauroGit.redeInterna');
   }
   await rejects(checkUrl('https://nao-existe.exemplo.pt/a.git', { lookup: async () => { throw new Error('ENOTFOUND'); } }), 'erro.restauroGit.nome');
-  await rejects(checkUrl('https://vazio.exemplo.pt/a.git', { lookup: lookupTo() }), 'erro.restauroGit.redeInterna');
+  await rejects(checkUrl('https://vazio.exemplo.pt/a.git', { lookup: lookupTo() }), 'erro.restauroGit.nome');
 });
 
 test('um nome público: o git liga-se aos endereços verificados (sem DNS rebinding)', async () => {
@@ -60,9 +60,7 @@ test('um nome público: o git liga-se aos endereços verificados (sem DNS rebind
   assert.equal(r.resolve, 'github.com:443:140.82.112.3,[2606:50c0::1]');
   assert.equal((await checkUrl('https://140.82.112.3:8443/a.git')).resolve, null);
   assert.equal((await checkUrl('https://[2606:50c0::1]/a.git')).host, '2606:50c0::1');
-  // a exceção dos testes (MARKTON_TEST_ALLOW_LOCAL_GIT) e o repositório configurado no ambiente pelo dono
-  assert.equal((await checkUrl('http://127.0.0.1:9/a.git', { allowHttp: true, allowLocal: true })).host, '127.0.0.1');
-  await rejects(checkUrl('http://127.0.0.1:9/a.git', { allowLocal: true }), 'erro.restauroGit.soHttps');
+  // com BACKUP_GIT_ALLOW_PRIVATE (allowPrivate): ver os testes dele, mais abaixo
 });
 
 // Um git falso: guarda os argumentos e o ambiente, escreve o token no stderr e falha
@@ -127,7 +125,7 @@ async function repoWithBackup(t, files) {
   git(work, 'push', '-q', path.join(srv.root, 'notas.git'), 'main');
   return { srv, url };
 }
-const local = (url, basic = BASIC) => ({ url, basic, branch: '', allowHttp: true, allowLocal: true, secrets: [TOKEN] });
+const local = (url, basic = BASIC) => ({ url, basic, branch: '', allowPrivate: true, secrets: [TOKEN] });
 const MANIFESTO = JSON.stringify({ formato: 'markton-backup', versao: 2, app: '9.9.9', criado: '2026-12-01T10:00:00.000Z', espacos: [], pastas: ['Casa'], datas: { 'Casa/Plano.md': 1764583200000 } });
 
 test('clona com o token no cabeçalho, lê as notas do git, e o remote do clone não guarda o token', async (t) => {
@@ -228,4 +226,50 @@ test('um backup git antigo (sem manifesto) só se junta, com as notas e as image
   assert.equal(sum.notas, 1);
   assert.equal(sum.imagens, 1);
   await rejects(restore.apply(sum.id, 'substituir'), 'erro.restauro.antigoSoJuntar');
+});
+
+// BACKUP_GIT_ALLOW_PRIVATE (allowPrivate): os mesmos endereços que, sem ele, são recusados
+const PRIVADOS = ['127.0.0.1', '10.0.0.5', '172.16.0.1', '192.168.1.10', '169.254.10.10', '[::1]', '[fd12:3456::1]', 'localhost', 'gitea.local', 'git.internal'];
+
+test('sem BACKUP_GIT_ALLOW_PRIVATE: endereços privados e localhost são recusados, por https e por http', async () => {
+  for (const h of PRIVADOS) {
+    await rejects(checkUrl(`https://${h}/dono/notas.git`, { lookup: lookupTo('192.168.1.10') }), 'erro.restauroGit.redeInterna');
+    await rejects(checkUrl(`http://${h}/dono/notas.git`, { lookup: lookupTo('192.168.1.10') }), 'erro.restauroGit.soHttps');
+  }
+});
+
+test('com BACKUP_GIT_ALLOW_PRIVATE: aceites por https e por http, com o DNS fixado; http para a Internet continua recusado', async () => {
+  for (const h of PRIVADOS) {
+    for (const scheme of ['https', 'http']) {
+      const r = await checkUrl(`${scheme}://${h}:3000/dono/notas.git`, { allowPrivate: true, lookup: lookupTo('192.168.1.10') });
+      assert.equal(r.port, 3000);
+      if (!/^[\d[]/.test(h)) assert.equal(r.resolve, `${h}:3000:192.168.1.10`);
+    }
+  }
+  // um nome que resolve para dentro
+  assert.equal((await checkUrl('http://git.casa.pt/a.git', { allowPrivate: true, lookup: lookupTo('10.0.0.7') })).resolve, 'git.casa.pt:80:10.0.0.7');
+  // https para a Internet, sim; http para a Internet, não (nem por um nome com um endereço dentro e outro fora)
+  assert.ok(await checkUrl('https://github.com/a/b.git', { allowPrivate: true, lookup: lookupTo('140.82.112.3') }));
+  await rejects(checkUrl('http://github.com/a/b.git', { allowPrivate: true, lookup: lookupTo('140.82.112.3') }), 'erro.restauroGit.soHttps');
+  await rejects(checkUrl('http://misto.exemplo.pt/a.git', { allowPrivate: true, lookup: lookupTo('10.0.0.7', '140.82.112.3') }), 'erro.restauroGit.soHttps');
+  // e file://, ssh://, git:// continuam recusados
+  for (const url of ['file:///etc', 'ssh://git@192.168.1.10/a.git', 'git://192.168.1.10/a.git']) await rejects(checkUrl(url, { allowPrivate: true }), 'erro.restauroGit.soHttps');
+});
+
+test('repor e testar a ligação: sem a opção, o servidor git local é recusado; com ela, funciona (e o DNS fixado é o que o git usa)', async (t) => {
+  const { url } = await repoWithBackup(t, { 'A.md': '# A' });
+  const data = tmp(t, 'markton-dados-');
+  const restore = createRestore({ dataDir: data, store: createStore(data) });
+  const src = createGitSource();
+  // sem a opção
+  await rejects(restore.prepareWith((dir) => src.open(dir, { ...local(url), allowPrivate: false })), 'erro.restauroGit.soHttps');
+  await rejects(src.test(tmp(t, 'markton-testar-'), { ...local(url), allowPrivate: false }), 'erro.restauroGit.soHttps');
+  const porNome = url.replace('127.0.0.1', 'git.markton.test');
+  await rejects(src.test(tmp(t, 'markton-testar-'), { ...local(porNome), allowPrivate: false, lookup: lookupTo('127.0.0.1') }), 'erro.restauroGit.soHttps');
+  await rejects(src.test(tmp(t, 'markton-testar-'), { ...local(porNome.replace('http:', 'https:')), allowPrivate: false, lookup: lookupTo('127.0.0.1') }), 'erro.restauroGit.redeInterna');
+  // com a opção: o nome git.markton.test não existe no DNS; o git só lá chega pelo endereço fixado
+  assert.deepEqual(await src.test(tmp(t, 'markton-testar-'), { ...local(porNome), lookup: lookupTo('127.0.0.1') }), { ok: true, ramos: 1 });
+  const sum = await restore.prepareWith((dir) => src.open(dir, { ...local(porNome), lookup: lookupTo('127.0.0.1') }));
+  assert.equal(sum.notas, 1);
+  await restore.cancel(sum.id);
 });

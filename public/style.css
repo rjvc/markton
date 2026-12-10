@@ -1850,3 +1850,6 @@ body.at-page .cifra-aviso, .group.note-locked .cifra-aviso { display: none; }
   .link-btn { min-height: 40px; padding: 0 6px; }
   .list-tools { margin: -8px 2px -10px; }
 }
+.backup-form { display: grid; gap: 12px; margin-bottom: 14px; }
+.backup-form .sec-btns { justify-content: flex-start; }
+#backupTokenSet { justify-content: flex-start; align-items: center; }

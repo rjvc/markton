@@ -1,7 +1,7 @@
 'use strict';
 // Repor a partir do repositório git de backup, pela app (lib/restauro-git.js), com um servidor git de teste em
-// http://127.0.0.1 que pede o token: o servidor A faz o backup git; o servidor B (com MARKTON_TEST_ALLOW_LOCAL_GIT, a
-// variável que deixa os testes usar um URL local) repõe-no pelas Definições, com o URL e o token escritos na app, e
+// http://127.0.0.1 que pede o token: o servidor A faz o backup git; o servidor B (com BACKUP_GIT_ALLOW_PRIVATE, a
+// variável que aceita um repositório na rede local) repõe-no pelas Definições, com o URL e o token escritos na app, e
 // fica igual a A. Depois, no servidor A, «Juntar» do repositório configurado (por omissão) não substitui nada. O token
 // escrito nunca volta ao browser.
 const { test, expect } = require('@playwright/test');
@@ -15,7 +15,7 @@ test('backup git num servidor e «Substituir tudo» noutro pelo repositório; «
   test.setTimeout(180000);
   const git = await startGitServer({ token: TOKEN });
   const url = git.create('backup');
-  const [a, b] = await servers({ BACKUP_GIT_URL: url, BACKUP_GIT_TOKEN: TOKEN, BACKUP_GIT_HTTP: 'true' }, { MARKTON_TEST_ALLOW_LOCAL_GIT: '1' });
+  const [a, b] = await servers({ BACKUP_GIT_URL: url, BACKUP_GIT_TOKEN: TOKEN, BACKUP_GIT_ALLOW_PRIVATE: 'true' }, { BACKUP_GIT_ALLOW_PRIVATE: 'true' });
   const bodies = [];
   page.on('response', async (r) => {
     if (!new URL(r.url()).pathname.startsWith('/api/')) return;

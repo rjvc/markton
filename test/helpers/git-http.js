@@ -2,6 +2,7 @@
 // Um servidor git de teste em http://127.0.0.1 (porta escolhida pelo sistema): o `git http-backend` (CGI) à frente de
 // repositórios bare numa pasta temporária. Aceita clone, fetch e push (http.receivepack). Com `token`, só responde a
 // quem mandar «Authorization: Basic x-access-token:<token>» (como o GitHub); os cabeçalhos recebidos ficam em `seen`.
+// Está em 127.0.0.1: o Markton só lhe chega com BACKUP_GIT_ALLOW_PRIVATE (allowPrivate).
 const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -65,6 +66,7 @@ async function startGitServer({ token = '' } = {}) {
       git('--git-dir', dir, 'config', 'http.receivepack', 'true');
       return `${base}/${name}.git`;
     },
+    path: (name) => path.join(root, name + '.git'),
     git: (name, ...args) => git('--git-dir', path.join(root, name + '.git'), ...args),
     async stop() {
       server.closeAllConnections();
