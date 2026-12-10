@@ -1,0 +1,40 @@
+# The Actions are pinned by hash and the Docker base image by digest (these never change; a tag can be moved).
+# Dependabot proposes the updates: the Actions once a month, in a single PR; the base image every week, so
+# security fixes for Node and Alpine don't wait; the npm dependencies (development only: the app has no
+# production dependencies) every week, grouped.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # A new version is proposed only after it has been published for 7 days (time for a compromised package to be pulled)
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-type: development
+    groups:
+      # The editor and the QR generator are bundled in public/vendor: a PR from this group only passes CI
+      # (npm run vendor:check) after running `npm run vendor` and adding the result to the PR.
+      editor:
+        patterns: ["@codemirror/*", "@lezer/*", "qrcode-generator", "esbuild"]
+      testes:
+        patterns: ["@playwright/test"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # Stay on the chosen LTS line (Node 22): major version jumps are decided by hand;
+    # Dependabot only brings that line's fixes (a new node:22-alpine digest).
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

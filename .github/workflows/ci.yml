@@ -1,0 +1,133 @@
+name: CI
+
+# Runs only in rjvc/markton: every job has `if: github.repository == 'rjvc/markton'`, so forks skip it.
+# In rjvc/markton it runs on every PR and every push to main, and the release workflow calls it
+# (workflow_call) before publishing the image.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: Lint, unit and integration
+    if: github.repository == 'rjvc/markton'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Lint
+        run: npm run lint
+      - name: Unit and integration tests
+        run: npm test
+      # The editor and the QR generator in public/vendor must be exactly what the build makes from the pinned versions
+      - name: Bundled libraries match the pinned versions
+        run: npm ci --ignore-scripts && npm run vendor:check
+
+  # The server also runs on Windows (without Docker): paths, permissions and signals differ
+  tests-windows:
+    name: Lint, unit and integration (Windows)
+    if: github.repository == 'rjvc/markton'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Lint
+        run: npm run lint
+      - name: Unit and integration tests
+        run: npm test
+
+  e2e:
+    name: End-to-end (Playwright)
+    if: github.repository == 'rjvc/markton'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install Playwright
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npx playwright test
+      - name: Upload report on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
+  docker:
+    name: Docker image
+    if: github.repository == 'rjvc/markton'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -t markton:ci .
+      - name: Start and check /healthz
+        run: |
+          docker run -d --name markton -p 3000:3000 -e AUTH_USER=ci -e AUTH_PASS=password-de-ci-longa markton:ci
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/healthz
+          docker exec markton git --version
+          docker exec markton test -f /app/welcome/en.md -a -f /app/welcome/pt-PT.md -a -f /app/LICENSE
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/docs)" = "401"
+          docker logs markton
+          docker rm -f markton
+      # Both Compose files live in deploy/: the minimal one (published image) and the Coolify one (builds from the repository)
+      - name: Compose files are valid and refuse to start without AUTH_USER
+        run: |
+          AUTH_USER=ci AUTH_PASS=password-de-ci-longa docker compose -f deploy/docker-compose.yml config -q
+          AUTH_USER=ci docker compose --project-directory . -f deploy/docker-compose.coolify.yml config -q
+          for f in deploy/docker-compose.yml deploy/docker-compose.coolify.yml; do
+            if AUTH_PASS=password-de-ci-longa docker compose --project-directory . -f "$f" config -q 2>/dev/null; then echo "$f accepts a missing AUTH_USER"; exit 1; fi
+          done
+      # Like Coolify (Base Directory /, Docker Compose Location /deploy/docker-compose.coolify.yml): Compose runs at the
+      # repository root, not in deploy/, and the build context must be the root (".." would leave the repository)
+      - name: Coolify compose builds from the repository root
+        run: |
+          export AUTH_USER=ci
+          context="$(docker compose --project-directory . -f deploy/docker-compose.coolify.yml config --format json | jq -r '.services.markton.build.context')"
+          if [ "$context" != "$PWD" ]; then echo "Build context $context is not the repository root $PWD"; exit 1; fi
+          docker compose --project-directory . -f deploy/docker-compose.coolify.yml build
+      # The minimal Compose file, with the image just built in place of the published one
+      - name: Start the minimal compose and check /healthz
+        run: |
+          docker tag markton:ci ghcr.io/rjvc/markton:latest
+          export AUTH_USER=ci AUTH_PASS=password-de-ci-longa
+          docker compose -f deploy/docker-compose.yml up -d --pull never
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:3000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:3000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/docs)" = "401"
+          docker compose -f deploy/docker-compose.yml logs
+          docker compose -f deploy/docker-compose.yml down -v

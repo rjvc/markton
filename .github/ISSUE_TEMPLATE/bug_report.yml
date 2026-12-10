@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in Markton does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+        **Security issues do not belong here.** Report them privately instead: [Security → Report a vulnerability](https://github.com/rjvc/markton/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect to see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a note
+        2. Type …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Markton version
+      description: The image tag (e.g. `v1.2.3`) or the commit you run.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run Markton?
+      options:
+        - Docker (docker run)
+        - Docker Compose
+        - Coolify
+        - Node.js directly
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Firefox 140 on Windows 11, Safari on iPhone (iOS 26)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from `docker logs markton` or the browser console. Remove passwords, tokens and note contents first.
+      render: text

@@ -1,0 +1,104 @@
+{
+  "pt-PT": {
+    "seed": {
+      "Trabalho/Plano": "# Plano\n\n- [ ] Rever o orçamento com a Marta 📅 2026-12-10 #orçamento\n- [x] Marcar a reunião\n\nVer [[Fornecedores]].\n\n#projeto/markton\n",
+      "Trabalho/Fornecedores": "# Fornecedores\n\nPedi orçamento a dois fornecedores.\n\n#projeto/markton\n",
+      "Trabalho/Rascunho": "Notas soltas, para apagar.\n",
+      "Clientes/Silva e Filhos": "---\nestado: ativo\ncontacto: Marta Silva\ndesde: 2026-01-15\n---\n\n# Silva e Filhos\n\nCliente desde janeiro.\n",
+      "Diário/2026-12-07": "# Segunda-feira, 7 de dezembro de 2026\n\n- Liguei ao fornecedor\n"
+    },
+    "spaces": [
+      "Clientes",
+      "Trabalho"
+    ],
+    "main": "Pessoal",
+    "plano": {
+      "space": "Trabalho",
+      "path": "Plano"
+    },
+    "fornecedores": "Fornecedores",
+    "rascunho": "Rascunho",
+    "cliente": {
+      "name": "Silva e Filhos",
+      "size": 104
+    },
+    "tarefa": "Rever o orçamento com a Marta 📅 2026-12-10 #orçamento",
+    "tag": "orçamento",
+    "projeto": "projeto/markton",
+    "prop": {
+      "filtro": {
+        "estado": "ativo"
+      },
+      "todas": {
+        "estado": "ativo",
+        "contacto": "Marta Silva",
+        "desde": "2026-01-15"
+      }
+    },
+    "procurar": "orçamento",
+    "nova": {
+      "path": "Ideias",
+      "content": "# Ideias\n\n- Ligar o Markton ao n8n #ideia\n"
+    },
+    "acrescentar": "- [ ] Ligar ao fornecedor 📅 2026-12-09",
+    "tokenNome": "Claude Code no portátil",
+    "replace": "# Plano\n\n- [x] Rever o orçamento com a Marta\n- [ ] Enviar a proposta 📅 2026-12-14\n",
+    "daily": "# Terça-feira, 8 de dezembro de 2026\n\n",
+    "snippets": {
+      "plano": "# Plano - [ ] Rever o orçamento com a Marta 📅 2026-12-10 #orçamento - [x] Marcar a reunião Ver [[Fornecedores]]. #projeto/markton",
+      "fornecedores": "# Fornecedores Pedi orçamento a dois fornecedores. #projeto/markton",
+      "backlink": "…2026-12-10 #orçamento - [x] Marcar a reunião Ver [[Fornecedores]]. #projeto/markton…"
+    }
+  },
+  "en": {
+    "seed": {
+      "Work/Plan": "# Plan\n\n- [ ] Review the budget with Martha 📅 2026-12-10 #budget\n- [x] Schedule the meeting\n\nSee [[Suppliers]].\n\n#project/markton\n",
+      "Work/Suppliers": "# Suppliers\n\nAsked two suppliers for a quote on the budget.\n\n#project/markton\n",
+      "Work/Draft": "Loose notes, to delete.\n",
+      "Clients/Smith and Sons": "---\nstatus: active\ncontact: Martha Smith\nsince: 2026-01-15\n---\n\n# Smith and Sons\n\nClient since January.\n",
+      "Diário/2026-12-07": "# Monday, December 7, 2026\n\n- Called the supplier\n"
+    },
+    "spaces": [
+      "Clients",
+      "Work"
+    ],
+    "main": "Personal",
+    "plano": {
+      "space": "Work",
+      "path": "Plan"
+    },
+    "fornecedores": "Suppliers",
+    "rascunho": "Draft",
+    "cliente": {
+      "name": "Smith and Sons",
+      "size": 105
+    },
+    "tarefa": "Review the budget with Martha 📅 2026-12-10 #budget",
+    "tag": "budget",
+    "projeto": "project/markton",
+    "prop": {
+      "filtro": {
+        "status": "active"
+      },
+      "todas": {
+        "status": "active",
+        "contact": "Martha Smith",
+        "since": "2026-01-15"
+      }
+    },
+    "procurar": "budget",
+    "nova": {
+      "path": "Ideas",
+      "content": "# Ideas\n\n- Connect Markton to n8n #idea\n"
+    },
+    "acrescentar": "- [ ] Call the supplier 📅 2026-12-09",
+    "tokenNome": "Claude Code on my laptop",
+    "replace": "# Plan\n\n- [x] Review the budget with Martha\n- [ ] Send the proposal 📅 2026-12-14\n",
+    "daily": "# Tuesday, December 8, 2026\n\n",
+    "snippets": {
+      "plano": "# Plan - [ ] Review the budget with Martha 📅 2026-12-10 #budget - [x] Schedule the meeting See [[Suppliers]]. #project/markton",
+      "fornecedores": "# Suppliers Asked two suppliers for a quote on the budget. #project/markton",
+      "backlink": "…026-12-10 #budget - [x] Schedule the meeting See [[Suppliers]]. #project/markton…"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+# The Dockerfile copies only what the app needs; this keeps the build context small and free of secrets
+.git
+.github
+.env
+/data
+node_modules
+test
+test-results
+playwright-report
+scripts
+deploy
+export
+*.md
+!welcome/*.md

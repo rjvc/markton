@@ -1,0 +1,29 @@
+{
+  "gerado": "Gerado pelo servidor da Folha (commit d280811, antes de a app se chamar Markton), com test/helpers. Não editar à mão.",
+  "utilizador": "teste",
+  "authPass": "password-de-teste-longa",
+  "password": "password-mudada-na-folha",
+  "frase": "correta bateria cavalo agrafo",
+  "tokens": {
+    "write": "folha_fe27eed5ea66aaeca76deecb66315604de77a65ed5a6bfae04d3a859f09cf371",
+    "read": "folha_522322c3afe703a227bb2b42520b7abfafcff344bd317adef84da45e7e86a889"
+  },
+  "espacoTrabalho": "e04ac188706063c39",
+  "partilha": "VhHUwWiYMXV-MMNO8ErDuPdC1759Rfjr",
+  "recuperacao": "3dnq-wp33-do27-rgrl",
+  "passkey": {
+    "id": "1Dp7AvnNOQw6OaegwXsfIw",
+    "counter": 0,
+    "jwk": {
+      "kty": "EC",
+      "x": "mn2PG2lzklWK_XZ_wYJAhyk9v4W2TZyH5EyfOMUE8Lc",
+      "y": "-DTPu2wbh6Dnjp6t0O2DYS9wN7hFisYrpm3ktXN2jsQ",
+      "crv": "P-256",
+      "d": "Izbwz3o3G0nz30b1F2MuEB5g0opFi7v2pAMtprL1_T8"
+    }
+  },
+  "cifradas": {
+    "v2": "Pessoal/Cofre v2",
+    "v1": "Pessoal/Diário v1"
+  }
+}

@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="pt-PT" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F3F4F1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Markton</title>
+  <!-- ?v=N: sobe-se quando os ícones mudam, para os browsers e as apps instaladas irem buscar os novos (também no manifesto) -->
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Markton">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="application-name" content="Markton">
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css">
+  <script src="/theme.js"></script>
+  <script src="/i18n/en.js"></script>
+  <script src="/i18n/pt-PT.js"></script>
+  <script src="/js/i18n.js"></script>
+  <link rel="stylesheet" href="/vendor/hl-light.css" id="hlLight">
+  <link rel="stylesheet" href="/vendor/hl-dark.css" id="hlDark" disabled>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/ajuda-api.css">
+</head>
+<body data-view="write">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+      <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9.5 4L7.5 20M16.5 4l-2 16M4.5 9h15M3.5 15h15"/></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19z"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M12 4.5v15"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20V9M7 13.5l5-5 5 5M5 4.5h14"/></symbol>
+      <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 00-3-3L5 17z"/></symbol>
+      <symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 5h6a3.5 3.5 0 010 7H7zM7 12h7a3.5 3.5 0 010 7H7z"/></symbol>
+      <symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 5h8M6 19h8M14 5l-4 14"/></symbol>
+      <symbol id="i-heading" viewBox="0 0 24 24"><path d="M6 5v14M18 5v14M6 12h12"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11"/><circle cx="4.5" cy="7" r=".9"/><circle cx="4.5" cy="12" r=".9"/><circle cx="4.5" cy="17" r=".9"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="7" height="7" rx="1"/><path d="M5.3 8l1.3 1.3L9 6.6M13.5 8H20M3.5 16h7M13.5 16H20"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/></symbol>
+      <symbol id="i-code" viewBox="0 0 24 24"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M14 4.5h4.5a1.5 1.5 0 011.5 1.5v12a1.5 1.5 0 01-1.5 1.5H14M10 16.5L5.5 12 10 7.5M5.5 12H15"/></symbol>
+      <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9.5 4.5v15"/></symbol>
+      <symbol id="i-strike" viewBox="0 0 24 24"><path d="M4.5 12h15M16 7.5c-.6-1.6-2.1-2.5-4-2.5-2.4 0-4 1.3-4 3.1 0 1.2.7 2 2 2.6M8 16.3c.6 1.7 2.2 2.7 4.2 2.7 2.5 0 4.1-1.3 4.1-3.2 0-.7-.2-1.3-.6-1.8"/></symbol>
+      <symbol id="i-quote" viewBox="0 0 24 24"><path d="M5 6.5v11M9.5 8h9.5M9.5 12h9.5M9.5 16h6"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.1-1.6-1.1-2.6 0-.9.7-1.5 1.6-1.5h2.2a4 4 0 0 0 4-4c0-4-3.8-7.2-8.5-7.2z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.4" r="1"/><circle cx="15" cy="7.6" r="1"/></symbol>
+      <symbol id="i-callout" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M8 5v14M11.5 10h5M11.5 14h3.5"/></symbol>
+      <symbol id="i-olist" viewBox="0 0 24 24"><path d="M10 7h10M10 12h10M10 17h10M4 5.5h1.5v4M4 9.5h3M4 14.5c.4-.6 1-1 1.7-1 .8 0 1.3.5 1.3 1.1 0 1-3 1.8-3 3.4h3"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4.5 9.5 9 5"/><path d="M4.5 9.5H15a5 5 0 010 10h-3"/></symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l4.5-4.5L15 5"/><path d="M19.5 9.5H9a5 5 0 000 10h3"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5l-5-5-9 9"/></symbol>
+      <symbol id="i-sigma" viewBox="0 0 24 24"><path d="M17.5 5.5h-11l6 6.5-6 6.5h11"/></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M8 4v16M4.5 7.5L8 4l3.5 3.5M16 20V4M12.5 16.5L16 20l3.5-3.5"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="1.5"/><path d="M15.5 8.5V6a1.5 1.5 0 00-1.5-1.5H6A1.5 1.5 0 004.5 6v8A1.5 1.5 0 006 15.5h2.5"/></symbol>
+      <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4.5h10V9M7 17H5a1.5 1.5 0 01-1.5-1.5v-5A1.5 1.5 0 015 9h14a1.5 1.5 0 011.5 1.5v5A1.5 1.5 0 0119 17h-2"/><rect x="7" y="14" width="10" height="6"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L19 4M16 7l2.5 2.5M14 9l2 2"/></symbol>
+      <symbol id="i-restore" viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8 8.2 8.2 0 00-5.7 2.3M4 4.5v3.5h3.5"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 00.6-8 6 6 0 00-11.5 1.6A3.3 3.3 0 007 18.5z"/><path d="M12 15.5v-5M9.8 12.7L12 10.5l2.2 2.2"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 015 6h4l2 2h8a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0119 19H5a1.5 1.5 0 01-1.5-1.5z"/></symbol>
+      <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 015 6h4l2 2h8a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0119 19H5a1.5 1.5 0 01-1.5-1.5z"/><path d="M12 11v5M9.5 13.5h5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/></symbol>
+      <symbol id="i-side" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M12 4.5v15"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.2"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4.5l8 6.5"/><path d="M6.5 9.5V19.5h11V9.5"/><path d="M10 19.5v-5h4v5"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M12 14h2M8 17h2"/></symbol>
+      <symbol id="i-template" viewBox="0 0 24 24"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h3M8 16h3" stroke-dasharray="2 2"/><path d="M14 12h2M14 16h2"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 102.3-5.6M4 4.5v3.5h3.5"/><path d="M12 8v4.5l3 2"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><circle cx="17.5" cy="6" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18" r="2.5"/><path d="M8.7 10.8l6.6-3.6M8.7 13.2l6.6 3.6"/></symbol>
+      <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5v10a1.5 1.5 0 001.5 1.5h11a1.5 1.5 0 001.5-1.5v-10M10 12.5h4"/></symbol>
+      <symbol id="i-move" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 015 6h4l2 2h8a1.5 1.5 0 011.5 1.5v8A1.5 1.5 0 0119 19H5a1.5 1.5 0 01-1.5-1.5z"/><path d="M9 13.5h6M12.5 11l2.5 2.5-2.5 2.5"/></symbol>
+      <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="M19.5 19.5l-5-5M8 10.5h5"/></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5v5M15 3.5v5M6.5 8.5h11v3a5.5 5.5 0 01-11 0zM12 17v3.5"/></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-today" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6"/></symbol>
+      <symbol id="i-diagram" viewBox="0 0 24 24"><rect x="8.5" y="3.5" width="7" height="5" rx="1"/><rect x="3.5" y="15.5" width="7" height="5" rx="1"/><rect x="13.5" y="15.5" width="7" height="5" rx="1"/><path d="M12 8.5V12M7 15.5V12h10v3.5"/></symbol>
+      <symbol id="i-embed" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" stroke-dasharray="3 2.5"/><path d="M8 10h8M8 14h5"/></symbol>
+      <symbol id="i-props" viewBox="0 0 24 24"><path d="M4 7h4M11 7h9M4 12h4M11 12h9M4 17h4M11 17h6"/></symbol>
+      <symbol id="i-space" viewBox="0 0 24 24"><path d="M12 4l8.5 4.2L12 12.4 3.5 8.2z"/><path d="M3.5 12.2l8.5 4.2 8.5-4.2M3.5 16l8.5 4.2 8.5-4.2"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5M12 14.5v2"/></symbol>
+      <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 017.6-1.7M12 14.5v2"/></symbol>
+      <symbol id="i-view" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M7.5 13h9M7.5 16h6"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <aside class="drawer" id="drawer" data-i18n-aria-label="ui.documentos">
+      <div class="space-bar" id="spaceBar">
+        <button class="space-btn" id="spaceBtn" data-popover-anchor aria-haspopup="menu" aria-expanded="false" data-i18n-title="ui.mudarEspacoAtalho">
+          <span class="space-dot" id="spaceMark" aria-hidden="true"></span>
+          <span class="space-text"><span class="space-kicker" data-i18n="ui.espaco"></span><span class="space-name" id="spaceName" data-i18n="ui.pessoal"></span></span>
+          <svg class="space-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </button>
+      </div>
+      <div class="side-nav">
+        <div class="nav-line">
+          <button class="nav-row" id="homeBtn" data-i18n-title="ui.inicioAtalho"><span data-i18n="ui.inicio"></span><kbd class="only-wide" aria-hidden="true">Alt I</kbd></button>
+          <button class="icon-btn only-mobile" id="closeDrawer" data-i18n-aria-label="ui.fecharLista"><svg><use href="#i-x"/></svg></button>
+        </div>
+        <div class="nav-line">
+          <button class="nav-row" id="dailyBtn" data-i18n-title="ui.notaDoDiaAtalho"><span data-i18n="ui.notaDoDia"></span><kbd class="only-wide" aria-hidden="true">Alt H</kbd></button>
+          <button class="icon-btn" id="calendarBtn" aria-haspopup="dialog" data-i18n-aria-label="ui.calendarioNotasDia" data-i18n-title="ui.calendarioNotasDia"><svg><use href="#i-calendar"/></svg></button>
+        </div>
+        <button class="nav-row" id="tasksBtn" data-i18n-title="ui.tarefasAtalho"><span data-i18n="ui.tarefas"></span><kbd class="only-wide" aria-hidden="true">Alt T</kbd></button>
+        <div class="nav-line">
+          <button class="nav-row" id="newDoc" data-i18n-title="ui.novoDocumentoAtalho"><span data-i18n="ui.novoDocumento"></span><kbd class="only-wide" aria-hidden="true">Alt N</kbd></button>
+          <button class="icon-btn" id="newFolder" data-i18n-aria-label="ui.novaPasta" data-i18n-title="ui.novaPasta"><svg><use href="#i-folder-plus"/></svg></button>
+          <button class="icon-btn" id="importBtn" data-popover-anchor aria-haspopup="menu" data-i18n-aria-label="ui.importar" data-i18n-title="ui.importarTitulo"><svg><use href="#i-upload"/></svg></button>
+        </div>
+        <input type="file" id="importDirInput" webkitdirectory directory multiple hidden>
+        <input type="file" id="importInput" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+        <input type="file" id="imageInput" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,application/pdf" multiple hidden>
+      </div>
+      <div class="tabs" role="tablist" data-i18n-aria-label="ui.barraLateral">
+        <button role="tab" id="tabDocs" data-tab="docs" aria-selected="true" aria-controls="panelDocs" data-i18n="ui.documentos"></button>
+        <button role="tab" id="tabTags" data-tab="tags" aria-selected="false" aria-controls="panelTags" data-i18n="ui.etiquetas"></button>
+      </div>
+      <div class="panel" id="panelDocs" role="tabpanel" aria-labelledby="tabDocs">
+        <label class="search">
+          <svg><use href="#i-search"/></svg>
+          <input type="search" id="search" data-i18n-placeholder="ui.procurar" autocomplete="off" data-i18n-aria-label="ui.procurarDocumentos">
+          <kbd class="only-wide" aria-hidden="true">/</kbd>
+        </label>
+        <div class="list-tools">
+          <span class="list-label" id="listLabel" data-i18n="ui.documentos"></span>
+          <button class="link-btn" id="sortBtn" data-i18n-title="ui.mudarOrdenacao" data-i18n="ui.ordemNome"></button>
+          <button class="link-btn" id="selectBtn" data-i18n-title="ui.selecionarTitulo" data-i18n="ui.selecionar"></button>
+        </div>
+        <div class="sel-bar" id="selBar" hidden>
+          <span class="sel-count" id="selCount" aria-live="polite"></span>
+          <button class="link-btn" id="selAll" data-i18n="ui.todos"></button>
+          <span class="sel-actions">
+            <button class="icon-btn" id="selMove" data-i18n-aria-label="ui.moverSelecionados" data-i18n-title="ui.moverPara"><svg><use href="#i-move"/></svg></button>
+            <button class="icon-btn danger" id="selDelete" data-i18n-aria-label="ui.apagarSelecionados" data-i18n-title="comum.apagar"><svg><use href="#i-trash"/></svg></button>
+            <button class="icon-btn" id="selClose" data-i18n-aria-label="ui.terminarSelecao" data-i18n-title="ui.terminarSelecaoAtalho"><svg><use href="#i-x"/></svg></button>
+          </span>
+        </div>
+        <div class="doc-list" id="docList" role="tree" data-i18n-aria-label="ui.documentosEPastas" aria-multiselectable="true"></div>
+        <p class="doc-count" id="docCount"></p>
+      </div>
+      <nav class="panel" id="panelTags" role="tabpanel" aria-labelledby="tabTags" hidden>
+        <ul class="tag-list" id="tagList"></ul>
+      </nav>
+      <div class="account" id="account">
+        <button class="account-btn" id="accountBtn" data-popover-anchor aria-haspopup="menu" data-i18n-aria-label="ui.conta" data-i18n-title="ui.contaTitulo">
+          <span class="avatar" id="avatar" aria-hidden="true"></span>
+          <span class="account-info">
+            <span class="account-name" id="accountName"></span>
+            <span class="account-meta" id="accountMeta"></span>
+          </span>
+        </button>
+        <button class="icon-btn" id="settingsBtn" data-i18n-aria-label="ui.definicoes" data-i18n-title="ui.definicoesAtalho"><svg><use href="#i-gear"/></svg></button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <main class="main">
+      <p class="noauth-banner" id="noAuthBanner" role="alert" hidden><strong data-i18n="ui.semAutenticacao"></strong> <span data-i18n="ui.semAutenticacaoTexto"></span></p>
+      <header class="bar">
+        <button class="icon-btn only-mobile" id="openDrawer" data-i18n-aria-label="ui.abrirLista"><svg><use href="#i-menu"/></svg></button>
+        <button class="icon-btn only-wide" id="toggleSidebar" data-i18n-aria-label="ui.esconderLista" data-i18n-title="ui.esconderLista" aria-pressed="false"><svg><use href="#i-sidebar"/></svg></button>
+        <div class="title-wrap">
+          <span class="crumb" id="crumb"></span>
+          <input class="doc-title" id="docTitle" data-i18n-aria-label="ui.nomeDocumento" data-i18n-placeholder="ui.inicio" maxlength="120" spellcheck="false" autocomplete="off" readonly>
+          <button class="icon-btn star-btn" id="favBtn" data-i18n-aria-label="ui.adicionarFavoritos" data-i18n-title="ui.adicionarFavoritos" aria-pressed="false" hidden><svg><use href="#i-star"/></svg></button>
+        </div>
+        <div class="bar-actions">
+          <button class="chip" id="syncBtn" aria-pressed="true" data-i18n-title="ui.sincronizarScroll"><svg><use href="#i-sync"/></svg><span data-i18n="ui.scroll"></span></button>
+          <button class="chip" data-action="history" data-i18n-title="ui.historicoVersoes"><svg><use href="#i-history"/></svg><span data-i18n="ui.historico"></span></button>
+          <button class="chip" data-action="share" data-i18n-title="ui.partilharLigacao"><svg><use href="#i-share"/></svg><span data-i18n="ui.partilhar"></span></button>
+        </div>
+        <button class="icon-btn" id="quickBtn" data-i18n-aria-label="ui.abrirRapido" data-i18n-title="ui.abrirRapidoAtalho"><svg><use href="#i-search"/></svg></button>
+        <!-- Modos, pela ordem em que se escreve e lê: o Markdown (código-fonte), os dois lado a lado (ecrãs largos),
+             o texto formatado (escreve-se nele) e só ler. Estreito: só ícones; largo: ícones e o nome do modo ativo -->
+        <div class="seg mode-seg" role="group" data-i18n-aria-label="ui.modoNota">
+          <button data-mode="write" data-i18n-aria-label="ui.modoMarkdown" data-i18n-title="ui.modoMarkdown"><svg><use href="#i-hash"/></svg><span>Markdown</span></button>
+          <button data-mode="split" class="only-wide" data-i18n-aria-label="ui.modoAmbos" data-i18n-title="ui.modoAmbos"><svg><use href="#i-split"/></svg><span data-i18n="ui.ambos"></span></button>
+          <button data-mode="live" data-i18n-aria-label="ui.modoFormatado" data-i18n-title="ui.modoFormatado"><svg><use href="#i-pen"/></svg><span data-i18n="ui.formatado"></span></button>
+          <button data-mode="read" data-i18n-aria-label="ui.modoLer" data-i18n-title="ui.modoLer"><svg><use href="#i-book"/></svg><span data-i18n="ui.ler"></span></button>
+        </div>
+        <button class="bar-text" id="infoBtn" aria-pressed="false" aria-controls="infoPane" data-i18n-aria-label="ui.sobreNota" data-i18n-title="ui.sobreNotaTitulo"><svg><use href="#i-info"/></svg><span data-i18n="ui.sobreNota"></span></button>
+        <div class="menu-wrap">
+          <button class="icon-btn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" data-i18n-aria-label="ui.maisAcoes"><svg><use href="#i-dots"/></svg></button>
+          <div class="menu" id="moreMenu" role="menu" hidden>
+            <div class="menu-view" data-view="main">
+              <!-- Em barras estreitas (telemóvel) estes dois saem da barra e passam para aqui -->
+              <button role="menuitem" class="edit-only narrow-only" data-action="info"><svg><use href="#i-info"/></svg><span data-i18n="ui.sobreNota"></span></button>
+              <button role="menuitem" class="edit-only narrow-only" data-action="quick"><svg><use href="#i-search"/></svg><span data-i18n="ui.abrirRapido"></span></button>
+              <hr class="edit-only narrow-only">
+              <button role="menuitem" data-action="rename"><svg><use href="#i-edit"/></svg><span data-i18n="comum.mudarNome"></span></button>
+              <button role="menuitem" data-action="move"><svg><use href="#i-move"/></svg><span data-i18n="ui.moverParaPasta"></span></button>
+              <button role="menuitem" data-action="move-space"><svg><use href="#i-space"/></svg><span data-i18n="ui.moverParaEspaco"></span></button>
+              <button role="menuitem" data-action="fav"><svg><use href="#i-star"/></svg><span data-i18n="ui.adicionarFavoritos"></span></button>
+              <button role="menuitem" data-action="find"><svg><use href="#i-find"/></svg><span data-i18n="ui.procurarSubstituir"></span></button>
+              <button role="menuitem" data-action="replace-all"><svg><use href="#i-find"/></svg><span data-i18n="ui.substituirTodas"></span></button>
+              <hr class="edit-only">
+              <button role="menuitem" class="edit-only" data-action="fmt:undo"><svg><use href="#i-undo"/></svg><span data-i18n="ui.anular"></span></button>
+              <button role="menuitem" class="edit-only" data-action="fmt:redo"><svg><use href="#i-redo"/></svg><span data-i18n="ui.refazer"></span></button>
+              <button role="menuitem" class="edit-only" data-sub="insert" aria-haspopup="menu"><svg><use href="#i-plus"/></svg><span data-i18n="ui.inserir"></span><svg class="sub-chev"><use href="#i-chevron"/></svg></button>
+              <hr>
+              <button role="menuitem" data-action="history"><svg><use href="#i-history"/></svg><span data-i18n="ui.historicoVersoes"></span></button>
+              <button role="menuitem" data-action="share"><svg><use href="#i-share"/></svg><span data-i18n="ui.partilharLigacao"></span></button>
+              <button role="menuitem" data-sub="export" aria-haspopup="menu"><svg><use href="#i-download"/></svg><span data-i18n="ui.copiarExportar"></span><svg class="sub-chev"><use href="#i-chevron"/></svg></button>
+              <hr>
+              <!-- Notas cifradas: «Cifrar» numa nota normal; numa cifrada, bloquear, mudar a frase-passe e decifrar -->
+              <button role="menuitem" class="plain-only" data-action="cifrar"><svg><use href="#i-lock"/></svg><span data-i18n="ui.cifrarNota"></span></button>
+              <button role="menuitem" class="open-only" data-action="bloquear"><svg><use href="#i-lock"/></svg><span data-i18n="ui.bloquearAgora"></span></button>
+              <button role="menuitem" class="cipher-only" data-action="mudar-frase"><svg><use href="#i-key"/></svg><span data-i18n="ui.mudarFrase"></span></button>
+              <button role="menuitem" class="cipher-only" data-action="decifrar"><svg><use href="#i-unlock"/></svg><span data-i18n="ui.decifrarNota"></span></button>
+              <hr>
+              <button role="menuitem" data-action="delete" class="danger"><svg><use href="#i-trash"/></svg><span data-i18n="ui.apagarDocumento"></span></button>
+            </div>
+            <div class="menu-view" data-view="insert" hidden>
+              <button role="menuitem" data-back class="menu-back"><svg class="back-chev"><use href="#i-chevron"/></svg><span data-i18n="ui.inserir"></span></button>
+              <hr>
+              <!-- os comandos de inserção (js/inserir.js) entram aqui: data-action="ins:<id>" -->
+            </div>
+            <div class="menu-view" data-view="export" hidden>
+              <button role="menuitem" data-back class="menu-back"><svg class="back-chev"><use href="#i-chevron"/></svg><span data-i18n="ui.copiarExportar"></span></button>
+              <hr>
+              <button role="menuitem" data-action="copy-md"><svg><use href="#i-copy"/></svg><span data-i18n="ui.copiarMarkdown"></span></button>
+              <button role="menuitem" data-action="copy-html"><svg><use href="#i-copy"/></svg><span data-i18n="ui.copiarHtml"></span></button>
+              <hr>
+              <button role="menuitem" data-action="export-md"><svg><use href="#i-download"/></svg><span data-i18n="ui.exportarMarkdown"></span></button>
+              <button role="menuitem" data-action="export-html"><svg><use href="#i-download"/></svg><span data-i18n="ui.exportarHtml"></span></button>
+              <button role="menuitem" data-action="export-pdf"><svg><use href="#i-file"/></svg><span data-i18n="ui.exportarPdf"></span></button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="doctabs" id="docTabsBar" hidden>
+        <button class="icon-btn doctab-nav only-wide" id="navBack" data-i18n-aria-label="comum.voltar" data-i18n-title="ui.voltarAtalho" disabled><svg class="flip"><use href="#i-chevron"/></svg></button>
+        <button class="icon-btn doctab-nav only-wide" id="navForward" data-i18n-aria-label="ui.avancar" data-i18n-title="ui.avancarAtalho" disabled><svg><use href="#i-chevron"/></svg></button>
+        <div class="doctab-list" id="docTabs" role="tablist" data-i18n-aria-label="ui.documentosAbertos">
+          <button class="icon-btn doctab-new" id="tabNewDoc" data-i18n-aria-label="ui.novoDocumento" data-i18n-title="ui.novoDocumentoAtalho"><svg><use href="#i-plus"/></svg></button>
+        </div>
+      </div>
+
+      <div class="conflict" id="conflict" hidden>
+        <p data-i18n="ui.conflito"></p>
+        <div>
+          <button class="btn" id="conflictLoad" data-i18n="ui.carregarServidor"></button>
+          <button class="btn primary" id="conflictKeep" data-i18n="ui.manterMinha"></button>
+        </div>
+      </div>
+
+      <!-- Notas cifradas: o aviso de uma versão mais antiga do que a que este dispositivo já abriu, ou a nota discreta
+           de uma nota ainda no formato antigo (versão 1) -->
+      <div class="cifra-aviso" id="cipherNotice" role="status" hidden>
+        <p id="cipherNoticeText"></p>
+        <button class="btn" id="cipherNoticeBtn" hidden></button>
+      </div>
+
+      <section class="start-page" id="startPage" data-i18n-aria-label="ui.inicio" hidden></section>
+      <section class="settings-page" id="settingsPage" data-i18n-aria-label="ui.definicoes" hidden></section>
+      <section class="tasks-page" id="tasksPage" data-i18n-aria-label="ui.tarefas" hidden></section>
+      <section class="help-page" id="helpPage" data-i18n-aria-label="ui.apiMcp" hidden></section>
+
+      <!-- Barra de formatação, com ou sem texto selecionado: no computador é fixa, por cima do editor (dá para a
+           desligar nas Definições); num ecrã de toque, ou com a lista em gaveta, fica por cima do teclado enquanto se escreve -->
+      <div class="fmtbar" id="fmtBar" role="toolbar" data-i18n-aria-label="ui.formatacao" hidden>
+        <span class="fmt-group" data-group="history">
+          <button data-fmt="undo" data-i18n-title="ui.anularAtalho" data-i18n-aria-label="ui.anular"><svg><use href="#i-undo"/></svg></button>
+          <button data-fmt="redo" data-i18n-title="ui.refazerAtalho" data-i18n-aria-label="ui.refazer"><svg><use href="#i-redo"/></svg></button>
+        </span>
+        <span class="fmt-group" data-group="line">
+          <button data-menu="titulos" aria-haspopup="listbox" aria-expanded="false" data-i18n-title="ui.tituloNivel" data-i18n-aria-label="ui.titulo"><svg><use href="#i-heading"/></svg><svg class="fmt-caret" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+          <button data-fmt="list" data-i18n-title="ui.lista" data-i18n-aria-label="ui.lista"><svg><use href="#i-list"/></svg></button>
+          <button data-fmt="olist" data-i18n-title="ui.listaNumerada" data-i18n-aria-label="ui.listaNumerada"><svg><use href="#i-olist"/></svg></button>
+          <button data-fmt="task" data-i18n-title="ui.tarefa" data-i18n-aria-label="ui.tarefa"><svg><use href="#i-check"/></svg></button>
+          <button data-fmt="quote" data-i18n-title="ui.citacao" data-i18n-aria-label="ui.citacao"><svg><use href="#i-quote"/></svg></button>
+        </span>
+        <span class="fmt-group" data-group="inline">
+          <button data-fmt="bold" data-i18n-title="ui.negritoAtalho" data-i18n-aria-label="ui.negrito"><svg><use href="#i-bold"/></svg></button>
+          <button data-fmt="italic" data-i18n-title="ui.italicoAtalho" data-i18n-aria-label="ui.italico"><svg><use href="#i-italic"/></svg></button>
+          <button data-fmt="strike" data-i18n-title="ui.riscadoAtalho" data-i18n-aria-label="ui.riscado"><svg><use href="#i-strike"/></svg></button>
+          <button data-fmt="code" data-i18n-title="ui.codigo" data-i18n-aria-label="ui.codigo"><svg><use href="#i-code"/></svg></button>
+          <button data-fmt="link" data-i18n-title="ui.ligacaoAtalho" data-i18n-aria-label="ui.ligacao"><svg><use href="#i-link"/></svg></button>
+          <button data-fmt="wiki" data-i18n-title="ui.ligacaoNotaAtalho" data-i18n-aria-label="ui.ligacaoNota"><svg><use href="#i-file"/></svg></button>
+        </span>
+        <span class="fmt-group" data-group="insert">
+          <button class="fmt-text" data-menu="inserir" aria-haspopup="listbox" aria-expanded="false" data-i18n-title="ui.inserirTitulo" data-i18n-aria-label="ui.inserir"><svg><use href="#i-plus"/></svg><span data-i18n="ui.inserir"></span><svg class="fmt-caret" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+        </span>
+      </div>
+      <div class="workspace" id="workspace">
+        <!-- Nota cifrada por abrir: no lugar do editor e da pré-visualização, pede a frase-passe -->
+        <section class="lock-pane" id="lockPane" aria-labelledby="lockTitle" hidden>
+          <form class="lock-box" id="lockForm">
+            <!-- Para os gestores de passwords: a frase-passe é a desta nota (e não a password da conta da app) -->
+            <input type="text" id="lockUser" name="username" autocomplete="username" readonly hidden aria-hidden="true" tabindex="-1">
+            <svg class="lock-icon" aria-hidden="true"><use href="#i-lock"/></svg>
+            <h2 id="lockTitle" data-i18n="ui.notaCifrada"></h2>
+            <p data-i18n="ui.notaCifradaTexto"></p>
+            <input type="password" id="lockInput" name="password" data-i18n-aria-label="ui.frasePasseNota" data-i18n-placeholder="ui.frasePasse" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+            <p class="lock-error" id="lockError" role="alert" hidden></p>
+            <button class="btn primary" id="lockBtn"><svg><use href="#i-unlock"/></svg><span data-i18n="ui.desbloquear"></span></button>
+            <!-- Só quando um ficheiro da versão 1 foi recusado (ver «v1Held» em app.js) -->
+            <button type="button" class="btn" id="lockForce" hidden data-i18n="ui.abrirMesmoAssim"></button>
+          </form>
+        </section>
+        <section class="pane editor-pane">
+          <div class="editor-host" id="editorHost"></div>
+        </section>
+        <div class="splitter" id="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="previewPane"
+             data-i18n-aria-label="ui.divisao" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50"
+             data-i18n-title="ui.divisaoTitulo"></div>
+        <section class="pane preview-pane" id="previewPane">
+          <article class="sheet" id="preview"></article>
+        </section>
+        <section class="side-pane" id="sidePane" data-i18n-aria-label="ui.notaAoLado" hidden>
+          <div class="side-head">
+            <button class="side-name" id="sideName" data-i18n-title="ui.abrirEsquerda"></button>
+            <span class="side-status" id="sideStatus" aria-live="polite"></span>
+            <div class="seg side-seg" role="group" data-i18n-aria-label="ui.modoNotaAoLado">
+              <button data-side-mode="write" data-i18n-aria-label="ui.escrever" data-i18n-title="ui.escrever"><svg><use href="#i-pen"/></svg></button>
+              <button data-side-mode="read" data-i18n-aria-label="ui.ler" data-i18n-title="ui.ler"><svg><use href="#i-book"/></svg></button>
+            </div>
+            <button class="icon-btn" id="sideSwap" data-i18n-aria-label="ui.trocarLado" data-i18n-title="ui.trocarLado"><svg><use href="#i-swap"/></svg></button>
+            <button class="icon-btn" id="sideClose" data-i18n-aria-label="ui.fecharNotaAoLado" data-i18n-title="ui.fecharNotaAoLado"><svg><use href="#i-x"/></svg></button>
+          </div>
+          <div class="side-conflict" id="sideConflict" hidden>
+            <span data-i18n="ui.notaMudou"></span>
+            <button class="btn" id="sideReload" data-i18n="ui.carregarServidor"></button>
+          </div>
+          <div class="side-scroll" id="sideScroll"><article class="sheet" id="sidePreview"></article></div>
+          <div class="editor-host side-editor" id="sideEditorHost" hidden></div>
+        </section>
+      </div>
+      <footer class="statusbar">
+        <span class="status" id="status" aria-live="polite"></span>
+        <span class="stats" id="stats"></span>
+      </footer>
+    </main>
+
+    <aside class="info" id="infoPane" data-i18n-aria-label="ui.sobreEstaNota">
+      <div class="info-head">
+        <h2 data-i18n="ui.sobreEstaNota"></h2>
+        <button class="icon-btn" id="infoClose" data-i18n-aria-label="ui.fecharPainelNota" data-i18n-title="comum.fechar"><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="info-scroll">
+        <!-- Só quando a nota aberta é uma nota do dia: o calendário (js/calendario.js) para ir para outro dia -->
+        <section class="info-card" id="noteCalCard" hidden>
+          <h3 data-i18n="ui.notasDoDia"></h3>
+          <div id="noteCal"></div>
+        </section>
+        <section class="info-card">
+          <h3 data-i18n="ui.indice"></h3>
+          <ul class="outline" id="outline"></ul>
+        </section>
+        <section class="info-card backlinks" id="backlinks" hidden>
+          <h3 data-i18n="ui.referencias"></h3>
+          <ul id="backlinkList"></ul>
+        </section>
+        <section class="info-card backlinks mentions" id="mentions" hidden>
+          <h3><span data-i18n="ui.mencoes"></span><button class="link-all" id="mentionLinkAll" data-i18n-title="ui.ligarTodasTitulo" data-i18n="ui.ligarTodas"></button></h3>
+          <ul id="mentionList"></ul>
+        </section>
+        <section class="info-card" id="notePropsCard" hidden>
+          <h3 data-i18n="ui.propriedades"></h3>
+          <dl class="details" id="noteProps"></dl>
+        </section>
+        <section class="info-card" id="noteTagsCard" hidden>
+          <h3 data-i18n="ui.etiquetas"></h3>
+          <div class="start-tags" id="noteTags"></div>
+        </section>
+        <section class="info-card" id="noteDetailsCard">
+          <h3 data-i18n="ui.detalhes"></h3>
+          <dl class="details" id="noteDetails"></dl>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Formatação junto ao texto selecionado (com rato; em ecrãs de toque é a barra por cima do teclado, #fmtBar) -->
+  <div class="toolbar" id="toolbar" role="toolbar" data-i18n-aria-label="ui.formatacaoSelecao" hidden>
+    <button data-fmt="heading" data-i18n-title="ui.titulo" data-i18n-aria-label="ui.titulo"><svg><use href="#i-heading"/></svg></button>
+    <button data-fmt="bold" data-i18n-title="ui.negritoAtalho" data-i18n-aria-label="ui.negrito"><svg><use href="#i-bold"/></svg></button>
+    <button data-fmt="italic" data-i18n-title="ui.italicoAtalho" data-i18n-aria-label="ui.italico"><svg><use href="#i-italic"/></svg></button>
+    <button data-fmt="strike" data-i18n-title="ui.riscadoAtalho" data-i18n-aria-label="ui.riscado"><svg><use href="#i-strike"/></svg></button>
+    <span class="sep" aria-hidden="true"></span>
+    <button data-fmt="list" data-i18n-title="ui.lista" data-i18n-aria-label="ui.lista"><svg><use href="#i-list"/></svg></button>
+    <button data-fmt="olist" data-i18n-title="ui.listaNumerada" data-i18n-aria-label="ui.listaNumerada"><svg><use href="#i-olist"/></svg></button>
+    <button data-fmt="task" data-i18n-title="ui.tarefa" data-i18n-aria-label="ui.tarefa"><svg><use href="#i-check"/></svg></button>
+    <button data-fmt="quote" data-i18n-title="ui.citacao" data-i18n-aria-label="ui.citacao"><svg><use href="#i-quote"/></svg></button>
+    <span class="sep" aria-hidden="true"></span>
+    <button data-fmt="link" data-i18n-title="ui.ligacaoAtalho" data-i18n-aria-label="ui.ligacao"><svg><use href="#i-link"/></svg></button>
+    <button data-fmt="wiki" data-i18n-title="ui.ligacaoNotaAtalho" data-i18n-aria-label="ui.ligacaoNota"><svg><use href="#i-file"/></svg></button>
+    <button data-fmt="code" data-i18n-title="ui.codigo" data-i18n-aria-label="ui.codigo"><svg><use href="#i-code"/></svg></button>
+    <button data-fmt="math" data-i18n-title="ui.formula" data-i18n-aria-label="ui.formula"><svg><use href="#i-sigma"/></svg></button>
+  </div>
+  <!-- Menu «/»: os comandos de inserção (js/inserir.js), junto ao cursor; em ecrãs de toque, por cima do teclado.
+       Os botões «Inserir» e «Título» da barra de formatação abrem este mesmo menu -->
+  <div class="slash-menu" id="slashMenu" role="listbox" data-i18n-aria-label="ui.inserir" hidden></div>
+  <div class="dropzone" id="dropzone" hidden><p data-i18n="ui.largarAqui"></p></div>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <dialog id="dialog">
+    <form method="dialog">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogText"></p>
+      <input id="dialogInput" autocomplete="off" list="dialogList">
+      <datalist id="dialogList"></datalist>
+      <!-- "Confirmar" primeiro no HTML: o Enter num formulário usa o primeiro botão de submissão.
+           A ordem visual (Cancelar à esquerda) é dada pelo CSS. -->
+      <div class="dialog-actions">
+        <button value="ok" class="btn primary" id="dialogOk" data-i18n="comum.confirmar"></button>
+        <button value="cancel" class="btn" id="dialogCancel" formnovalidate data-i18n="comum.cancelar"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Cifrar, decifrar e mudar a frase-passe: os campos são postos pela app (cipherDialog) -->
+  <dialog id="cifraDialog" class="cifra-dialog" aria-labelledby="cifraTitle">
+    <form id="cifraForm">
+      <h2 id="cifraTitle"></h2>
+      <div class="cifra-body" id="cifraBody"></div>
+      <p class="lock-error" id="cifraError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="btn primary" id="cifraOk" data-i18n="comum.confirmar"></button>
+        <button type="button" class="btn" id="cifraCancel" data-i18n="comum.cancelar"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="quick" class="quick" data-i18n-aria-label="ui.abrirRapido">
+    <label class="quick-field">
+      <svg><use href="#i-search"/></svg>
+      <input id="quickInput" role="combobox" aria-expanded="true" aria-controls="quickList" aria-autocomplete="list"
+             autocomplete="off" spellcheck="false" data-i18n-placeholder="ui.abrirRapidoPlaceholder">
+    </label>
+    <ul class="quick-list" id="quickList" role="listbox" data-i18n-aria-label="ui.resultados"></ul>
+    <p class="quick-hint"><span><kbd>↑</kbd><kbd>↓</kbd> <span data-i18n="ui.navegar"></span></span><span><kbd>Enter</kbd> <span data-i18n="ui.abrir"></span></span><span class="only-wide"><kbd>Ctrl</kbd><kbd>Enter</kbd> <span data-i18n="ui.aoLado"></span></span><span><kbd>&gt;</kbd> <span data-i18n="ui.comandos"></span></span><span><kbd>Esc</kbd> <span data-i18n="ui.fecharMin"></span></span></p>
+  </dialog>
+
+  <dialog id="panel" class="panel-dialog" aria-labelledby="panelTitle">
+    <div class="panel-head">
+      <h2 id="panelTitle"></h2>
+      <button class="icon-btn" id="panelClose" data-i18n-aria-label="comum.fechar"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="panel-body" id="panelBody"></div>
+  </dialog>
+
+  <script src="/vendor/markdown-it.min.js"></script>
+  <script src="/vendor/markdown-it-task-lists.min.js"></script>
+  <script src="/vendor/katex/katex.min.js"></script>
+  <script src="/vendor/highlight.min.js"></script>
+  <script src="/vendor/purify.min.js"></script>
+  <script src="/vendor/mermaid.min.js"></script>
+  <script src="/vendor/codemirror.min.js"></script>
+  <script src="/vendor/qrcode.min.js"></script>
+  <script src="/js/propriedades.js"></script>
+  <script src="/js/etiquetas.js"></script>
+  <script src="/js/callouts.js"></script>
+  <script src="/js/cifra.js"></script>
+  <script src="/js/tarefas.js"></script>
+  <script src="/js/vistas.js"></script>
+  <script src="/js/espacos.js"></script>
+  <script src="/js/definicoes.js"></script>
+  <script src="/js/inserir.js"></script>
+  <script src="/js/calendario.js"></script>
+  <script src="/js/markdown.js"></script>
+  <script src="/js/livepreview.js"></script>
+  <script src="/js/editor.js"></script>
+  <script src="/js/ajuda-api.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

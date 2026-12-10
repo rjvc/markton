@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-PT" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F3F4F1">
+  <meta name="robots" content="noindex, nofollow">
+  <title data-i18n="login.tituloPagina"></title>
+  <!-- ?v=N: sobe-se quando os ícones mudam, para os browsers e as apps instaladas irem buscar os novos (também no manifesto) -->
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Markton">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="application-name" content="Markton">
+  <script src="/theme.js"></script>
+  <script src="/i18n/en.js"></script>
+  <script src="/i18n/pt-PT.js"></script>
+  <script src="/js/i18n.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-page checking">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 6A9.6 9.6 0 0112 5.5C18 5.5 21.5 12 21.5 12a17 17 0 01-3 3.7M6.6 7.6A16.5 16.5 0 002.5 12S6 18.5 12 18.5c1.6 0 3-.4 4.2-1"/><path d="M10 10a3 3 0 004 4"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L19 4M16 7l2.5 2.5M14 9l2 2"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+      <symbol id="i-finger" viewBox="0 0 24 24"><path d="M7.5 5.4A8 8 0 0120 12c0 1.6-.2 3.2-.6 4.7M4.6 8.5A8 8 0 004 12c0 2 .4 3.8 1.2 5.5"/><path d="M8.6 18.8A10 10 0 018 12a4 4 0 018 0c0 2.5-.4 5-1.2 7.2"/><path d="M12 12c0 3.2-.6 6.2-1.8 8.8"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></symbol>
+    </defs>
+  </svg>
+
+  <main class="login-shell">
+    <section class="login-card" aria-labelledby="loginTitle">
+      <div class="login-brand">
+        <svg class="mark" viewBox="0 0 72 72" width="40" height="40" aria-hidden="true"><path class="mark-leaf" d="M12 6h30c14 0 24 10 24 24v30a6 6 0 0 1-6 6H30C16 66 6 56 6 42V12a6 6 0 0 1 6-6z"/><path class="mark-lines" d="M20 26h28M20 36h32M20 46h18"/></svg>
+        <span>Markton</span>
+      </div>
+      <h1 id="loginTitle" data-i18n="login.titulo"></h1>
+      <p class="login-sub" data-i18n="login.sub"></p>
+
+      <div class="unlock" id="unlockView" hidden>
+        <div class="mfa-head"><svg><use href="#i-finger"/></svg><div><strong id="unlockTitle" data-i18n="login.bemVindo"></strong><span data-i18n="login.lembradoTexto"></span></div></div>
+        <button type="button" class="btn primary login-submit" id="unlockBtn"><svg><use href="#i-key"/></svg><span class="label" data-i18n="login.entrarPasskey"></span></button>
+        <div class="login-error" id="unlockError" role="alert" hidden><svg><use href="#i-alert"/></svg><span id="unlockErrorText"></span></div>
+        <div class="mfa-links"><button type="button" class="link-btn" id="usePassword" data-i18n="login.entrarPassword"></button></div>
+      </div>
+
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="user" data-i18n="login.utilizador"></label>
+          <input id="user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required maxlength="120">
+        </div>
+        <div class="field">
+          <label for="pass" data-i18n="login.password"></label>
+          <div class="pass-wrap">
+            <input id="pass" name="password" type="password" autocomplete="current-password" required maxlength="512">
+            <button type="button" class="pass-toggle" id="passToggle" data-i18n-aria-label="login.mostrarPassword" aria-pressed="false" data-i18n-title="login.mostrarPassword">
+              <svg><use href="#i-eye"/></svg>
+            </button>
+          </div>
+          <p class="caps" id="caps" hidden data-i18n="login.capsLock"></p>
+        </div>
+
+        <label class="remember"><input type="checkbox" id="remember"><span><span data-i18n="login.lembrar"></span><small data-i18n="login.lembrarTexto"></small></span></label>
+
+        <div class="login-error" id="error" role="alert" hidden>
+          <svg><use href="#i-alert"/></svg><span id="errorText"></span>
+        </div>
+
+        <button class="btn primary login-submit" id="submit" type="submit">
+          <span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="login.entrar"></span>
+        </button>
+      </form>
+
+      <form id="mfaForm" class="mfa" novalidate hidden>
+        <div class="mfa-head"><svg><use href="#i-shield"/></svg><div><strong data-i18n="login.doisPassos"></strong><span id="mfaHint" data-i18n="login.confirmaQueEsTu"></span></div></div>
+        <button type="button" class="btn primary login-submit" id="passkeyBtn" hidden><svg><use href="#i-key"/></svg><span class="label" data-i18n="login.usarPasskey"></span></button>
+        <div class="or" id="mfaOr" hidden><span data-i18n="comum.ou"></span></div>
+        <div class="field" id="codeField">
+          <label for="code" id="codeLabel" data-i18n="login.codigoApp"></label>
+          <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="24" spellcheck="false" autocapitalize="none" placeholder="123456">
+        </div>
+        <div class="login-error" id="mfaError" role="alert" hidden><svg><use href="#i-alert"/></svg><span id="mfaErrorText"></span></div>
+        <button class="btn primary login-submit" id="codeSubmit" type="submit"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="comum.confirmar"></span></button>
+        <div class="mfa-links">
+          <button type="button" class="link-btn" id="useRecovery" data-i18n="login.usarRecuperacao"></button>
+          <button type="button" class="link-btn" id="mfaBack" data-i18n="comum.voltar"></button>
+        </div>
+      </form>
+
+      <p class="login-foot"><svg><use href="#i-lock"/></svg><span data-i18n="login.rodape"></span></p>
+    </section>
+  </main>
+
+  <script src="/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+name: Release
+
+# Each vX.Y.Z tag (numbers only: v1.2.3-rc1 does not trigger it) runs the full CI and, if it passes, publishes
+# the image ghcr.io/rjvc/markton to GHCR for amd64 and arm64, tagged vX.Y.Z and latest.
+# Runs only in rjvc/markton: the jobs have `if: github.repository == 'rjvc/markton'` (forks skip them).
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    if: github.repository == 'rjvc/markton'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  image:
+    name: Publish image (amd64, arm64)
+    needs: ci
+    if: github.repository == 'rjvc/markton'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGEM: ghcr.io/rjvc/markton
+      # The annotations also go on the multi-arch index: GHCR takes the package description from them
+      DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tags: the version exactly as in git (v1.2.3), and latest. The OCI labels (source, revision,
+      # version, licenses) link the package to the repository.
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGEM }}
+          flavor: latest=false
+          tags: |
+            type=ref,event=tag
+            type=raw,value=latest
+          labels: |
+            org.opencontainers.image.title=Markton
+            org.opencontainers.image.description=Self-hosted Markdown editor
+          annotations: |
+            org.opencontainers.image.title=Markton
+            org.opencontainers.image.description=Self-hosted Markdown editor
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-PT" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F3F4F1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Markton</title>
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/katex/katex.min.css">
+  <script src="/theme.js"></script>
+  <script src="/i18n/en.js"></script>
+  <script src="/i18n/pt-PT.js"></script>
+  <script src="/js/i18n.js"></script>
+  <link rel="stylesheet" href="/vendor/hl-light.css" id="hlLight">
+  <link rel="stylesheet" href="/vendor/hl-dark.css" id="hlDark" disabled>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="public-page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></symbol>
+      <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4.5h10V9M7 17H5a1.5 1.5 0 01-1.5-1.5v-5A1.5 1.5 0 015 9h14a1.5 1.5 0 011.5 1.5v5A1.5 1.5 0 0119 17h-2"/><rect x="7" y="14" width="10" height="6"/></symbol>
+    </defs>
+  </svg>
+  <header class="public-bar">
+    <span class="brand small"><svg class="mark" viewBox="0 0 72 72" width="20" height="20" aria-hidden="true"><path class="mark-leaf" d="M12 6h30c14 0 24 10 24 24v30a6 6 0 0 1-6 6H30C16 66 6 56 6 42V12a6 6 0 0 1 6-6z"/><path class="mark-lines" d="M20 26h28M20 36h32M20 46h18"/></svg>Markton</span>
+    <span class="public-title" id="pubTitle"></span>
+    <span class="badge" data-i18n="publica.soLeitura"></span>
+    <button class="icon-btn" id="pubTheme" data-i18n-aria-label="publica.mudarTema" data-i18n-title="publica.mudarTema"><svg><use href="#i-moon"/></svg></button>
+    <button class="icon-btn" id="pubPrint" data-i18n-aria-label="publica.imprimir" data-i18n-title="publica.imprimirTitulo"><svg><use href="#i-print"/></svg></button>
+  </header>
+  <main class="public-main">
+    <article class="sheet" id="pubDoc"><p class="empty" data-i18n="comum.aCarregar"></p></article>
+    <p class="public-foot" id="pubFoot"></p>
+  </main>
+  <script src="/vendor/markdown-it.min.js"></script>
+  <script src="/vendor/markdown-it-task-lists.min.js"></script>
+  <script src="/vendor/katex/katex.min.js"></script>
+  <script src="/vendor/highlight.min.js"></script>
+  <script src="/vendor/purify.min.js"></script>
+  <script src="/vendor/mermaid.min.js"></script>
+  <script src="/js/propriedades.js"></script>
+  <script src="/js/etiquetas.js"></script>
+  <script src="/js/tarefas.js"></script>
+  <script src="/js/callouts.js"></script>
+  <script src="/js/markdown.js"></script>
+  <script src="/js/share.js"></script>
+</body>
+</html>

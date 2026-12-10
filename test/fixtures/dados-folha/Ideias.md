@@ -1,0 +1,3 @@
+# Ideias
+
+Ver [[Trabalho/Plano]].

@@ -1,0 +1,45 @@
+# Coolify: Build Pack "Docker Compose", Base Directory / and Docker Compose Location /deploy/docker-compose.coolify.yml (see "Coolify" in the README).
+# For a minimal install without Coolify, use docker-compose.yml in this folder.
+# Coolify generates the password (SERVICE_PASSWORD_MARKTON) and wires the domain (SERVICE_URL_MARKTON_3000); you set the user.
+services:
+  markton:
+    # The image is built from the repository root. Coolify runs Compose in the Base Directory (/), not in this
+    # file's folder, so paths resolve from the repository root: "." is the root, and ".." would leave the
+    # repository and Coolify would refuse the deploy. Outside Coolify, run it the same way, from the root:
+    #   docker compose --project-directory . -f deploy/docker-compose.coolify.yml up -d
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      - SERVICE_URL_MARKTON_3000
+      # Required, no default: set it in Environment Variables
+      - AUTH_USER=${AUTH_USER:?Set AUTH_USER (the login name)}
+      - AUTH_PASS=${SERVICE_PASSWORD_MARKTON}
+      # Coolify puts Traefik in front: the client IP and HTTPS come from X-Forwarded-For and X-Forwarded-Proto
+      - TRUST_PROXY=${TRUST_PROXY:-true}
+      # Automatic backup to a private repository (see "Backups" in the README)
+      - BACKUP_GIT_REPO=${BACKUP_GIT_REPO:-}
+      - BACKUP_GIT_TOKEN=${BACKUP_GIT_TOKEN:-}
+      # Trash (days, default 30) and idle sessions (days, default 0 = off): empty means the default.
+      # The old names (LIXO_DIAS, SESSAO_INATIVA_DIAS) are passed too: an install that set them in Coolify
+      # keeps its value (the log says to rename them) instead of getting the default.
+      - TRASH_DAYS=${TRASH_DAYS:-}
+      - SESSION_IDLE_DAYS=${SESSION_IDLE_DAYS:-}
+      - LIXO_DIAS=${LIXO_DIAS:-}
+      - SESSAO_INATIVA_DIAS=${SESSAO_INATIVA_DIAS:-}
+      # Time zone: decides which day is "today" for the daily note asked for through the API/MCP
+      - TZ=${TZ:-Europe/Lisbon}
+      # Optional: fixed public address, e.g. https://notes.example.com (see "Configuration" in the README)
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      # Language of the welcome note on the first start: en or pt-PT (empty: the app language of whoever signs in first)
+      - WELCOME_LANG=${WELCOME_LANG:-}
+    volumes:
+      - markton_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  markton_data:

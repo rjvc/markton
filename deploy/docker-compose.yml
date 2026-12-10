@@ -1,0 +1,25 @@
+# Minimal install, without Coolify (for Coolify, use docker-compose.coolify.yml in this folder).
+# Usage: AUTH_USER=me AUTH_PASS='a-long-password' docker compose -f deploy/docker-compose.yml up -d
+# Or copy this file to a folder, put AUTH_USER and AUTH_PASS in a .env next to it and run `docker compose up -d`.
+# Optional variables: see "Configuration" in the README.
+services:
+  markton:
+    image: ghcr.io/rjvc/markton:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      AUTH_USER: ${AUTH_USER:?set AUTH_USER}
+      AUTH_PASS: ${AUTH_PASS:?set AUTH_PASS (12+ characters)}
+      # Time zone: decides which day is "today" for the daily note
+      TZ: ${TZ:-UTC}
+      # Off (false) while port 3000 is exposed directly: with no proxy in front, X-Forwarded-For and
+      # X-Forwarded-Proto would come from the client, which could fake a new IP on every login attempt.
+      # Behind an HTTPS proxy (Caddy, nginx, Traefik) that sets those headers, put TRUST_PROXY=true in .env
+      # (or on the command line) and publish the port only to the proxy, e.g. "127.0.0.1:3000:3000".
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+    volumes:
+      - markton_data:/data
+
+volumes:
+  markton_data:

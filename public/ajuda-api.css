@@ -1,0 +1,109 @@
+/* Markton: a página «API e MCP» (#/ajuda/api, desenhada por js/ajuda-api.js). As cores e as letras são as do tema. */
+.help-page { flex: 1; min-height: 0; overflow-y: auto; background: var(--sheet); }
+.help-page[hidden] { display: none; }
+body.at-help .start-page { display: none; }
+
+.help-inner { max-width: 1120px; margin: 0 auto; padding: clamp(20px, 4vh, 40px) clamp(14px, 3vw, 32px) 96px; display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 36px; align-items: start; }
+.help-nav { position: sticky; top: clamp(20px, 4vh, 40px); display: grid; gap: 2px; }
+.help-nav h1 { margin: 0 0 12px 10px; font: 600 26px/1.15 var(--serif); letter-spacing: -.01em; color: var(--ink); }
+.help-links { display: grid; gap: 2px; }
+.help-link { display: block; padding: 7px 10px; border-radius: 8px; color: var(--ink); font: 500 14.5px var(--sans); text-decoration: none; }
+.help-link:hover { background: var(--wash); }
+.help-link.active { background: var(--nib-soft); color: var(--nib); }
+
+.help-body { min-width: 0; display: grid; gap: 40px; color: var(--ink); font: 400 15px/1.6 var(--sans); }
+.help-lead { margin: 0; font: 400 17px/1.5 var(--serif); color: var(--graphite); }
+.help-section { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 16px; }
+.help-section > h2 { margin: 0; padding-bottom: 8px; border-bottom: 1px solid var(--rule); font: 600 22px/1.2 var(--sans); }
+.help-section h3 { margin: 0; font: 600 16px/1.3 var(--sans); }
+.help-section > h3 { margin-top: 10px; }
+.help-body p { margin: 0; }
+.help-body code { font: 400 .87em/1.5 var(--mono); padding: .12em .38em; border-radius: 5px; background: var(--wash); overflow-wrap: anywhere; }
+.help-note { color: var(--graphite); font-size: 14px; }
+.help-callout { padding: 10px 12px; border-radius: 10px; background: var(--nib-soft); color: var(--nib); font-size: 14px; }
+.help-list { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.help-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.help-actions .btn { text-decoration: none; }
+.help-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.help-doors { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; }
+.help-doors dt { font-weight: 600; }
+.help-doors dd { margin: 0; }
+
+/* Os três passos */
+.help-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: passo; }
+.help-steps > li { counter-increment: passo; position: relative; display: grid; gap: 10px; padding: 16px 18px 16px 58px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow-sm); min-width: 0; }
+.help-steps > li::before { content: counter(passo); position: absolute; left: 16px; top: 14px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--nib); color: var(--on-nib); font: 600 14px var(--sans); }
+
+/* Testar ligação */
+.help-test { display: flex; flex-wrap: wrap; gap: 8px; }
+.help-test .help-token { flex: 1 1 280px; font-family: var(--mono); font-size: 13px; }
+.help-result:empty { display: none; }
+.help-result { margin-top: 10px; display: grid; gap: 10px; padding: 12px 14px; border-radius: 10px; font-size: 14.5px; }
+.help-result.ok { background: var(--nib-soft); }
+.help-result.ok > p > strong:first-child { color: var(--nib); }
+.help-result.error { background: var(--danger-soft); color: var(--danger); }
+
+/* Cartões: clientes, regras, ferramentas e rotas */
+.help-clients, .help-group { display: grid; gap: 14px; min-width: 0; }
+.help-card { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow-sm); min-width: 0; scroll-margin-top: 16px; }
+.help-group-title { margin-top: 8px; font-size: 12px !important; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--graphite); }
+.help-ref-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.help-ref-head h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.help-ref-head h3 code { font-size: 14px; font-weight: 600; background: none; padding: 0; }
+.help-ref-title { color: var(--graphite); font-size: 14px; flex: 1 1 auto; }
+.help-badge { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--wash); color: var(--graphite); }
+.help-badge.write { background: var(--nib-soft); color: var(--nib); }
+.help-method { padding: 2px 7px; border-radius: 6px; font: 700 11.5px var(--mono); letter-spacing: .03em; background: var(--wash); color: var(--graphite); }
+.help-method.get { background: var(--nib-soft); color: var(--nib); }
+.help-method.delete { background: var(--danger-soft); color: var(--danger); }
+
+/* Código com o botão de copiar */
+.help-code { position: relative; min-width: 0; }
+.help-code pre { margin: 0; padding: 12px 14px; padding-right: 104px; border: 1px solid var(--rule); border-radius: 8px; background: var(--code-bg); }
+.help-code pre code { display: block; padding: 0; background: none; font: 400 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.help-copy { position: absolute; top: 7px; right: 7px; height: 30px; padding: 0 9px; font-size: 13px; background: var(--sheet); }
+.help-copy svg { width: 15px; height: 15px; }
+.help-value { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 6px 6px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--code-bg); }
+.help-value-label { flex: none; min-width: 68px; color: var(--graphite); font-size: 13px; }
+.help-value code { flex: 1 1 auto; min-width: 0; background: none; padding: 0; }
+.help-example { border-top: 1px solid var(--rule); padding-top: 8px; min-width: 0; }
+.help-example > summary { cursor: pointer; color: var(--nib); font-size: 14px; font-weight: 500; }
+.help-example[open] > summary { margin-bottom: 8px; }
+.help-errors { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; font-size: 14px; }
+.help-errors dd { margin: 0; }
+
+/* Tabelas */
+.help-table-wrap { overflow-x: auto; min-width: 0; border: 1px solid var(--rule); border-radius: 10px; }
+.help-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.help-table th, .help-table td { padding: 8px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--rule); }
+.help-table thead th { border-top: 0; background: var(--code-bg); color: var(--graphite); font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.help-table td:first-child { white-space: nowrap; }
+.help-capabilities td:first-child, .help-error-table td { white-space: normal; }
+.help-table td code { overflow-wrap: normal; white-space: nowrap; }
+.help-capabilities td:first-child { min-width: 180px; }
+.help-error-title { display: block; margin-top: 2px; font-weight: 600; }
+.help-error-table td:first-child { min-width: 150px; }
+.help-error-table td { min-width: 200px; }
+
+/* Ecrãs estreitos: o índice passa para o topo, numa faixa que corre para os lados e fica à vista */
+@media (max-width: 860px) {
+  .help-inner { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 0; }
+  .help-nav { top: 0; z-index: 2; margin: 0 calc(-1 * clamp(14px, 3vw, 32px)); padding: 10px clamp(14px, 3vw, 32px) 8px; background: var(--sheet); border-bottom: 1px solid var(--rule); min-width: 0; }
+  .help-nav h1 { margin: 0 0 8px; font-size: 22px; }
+  .help-links { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .help-links::-webkit-scrollbar { display: none; }
+  .help-link { flex: none; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; font-size: 13.5px; white-space: nowrap; }
+  .help-link.active { border-color: var(--nib); }
+  .help-section, .help-card { scroll-margin-top: 104px; }
+  .help-body { gap: 32px; }
+  .help-steps > li { padding: 52px 14px 14px; }
+  .help-steps > li::before { top: 14px; left: 14px; }
+  .help-steps > li > h3 { position: absolute; top: 18px; left: 52px; right: 14px; }
+  .help-card { padding: 14px; }
+  .help-code pre { padding-right: 14px; padding-top: 44px; }
+  .help-doors { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .help-doors dd { margin-bottom: 8px; }
+}
+
+@media print { .help-page { display: none !important; } }

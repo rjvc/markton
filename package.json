@@ -1,0 +1,31 @@
+{
+  "name": "markton",
+  "private": true,
+  "description": "Editor de Markdown self-hosted",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test \"test/unit/*.test.js\" \"test/integration/*.test.js\"",
+    "test:e2e": "playwright test",
+    "lint": "node scripts/check-syntax.js",
+    "vendor": "node scripts/build-vendor.js",
+    "vendor:check": "node scripts/build-vendor.js --check",
+    "screenshots": "node scripts/screenshots.js"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lang-markdown": "6.5.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "@lezer/highlight": "1.2.5",
+    "@playwright/test": "1.63.0",
+    "esbuild": "0.28.2",
+    "qrcode-generator": "2.0.4"
+  }
+}
