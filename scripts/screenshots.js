@@ -1,8 +1,8 @@
 'use strict';
 // README screenshots (npm run screenshots): starts the real server with the demo data from
 // scripts/screenshots/demo.js, opens the app in English in Playwright's Chromium and writes the images to
-// .github/assets/ (WebP, plus one GIF). The dates are fixed (the browser clock and the file dates), so two runs on
-// the same machine give the same images. Before the first run: npx playwright install chromium.
+// .github/assets/ (WebP, one GIF, the animated demo.webp and the 1280 × 640 social-preview.png). The dates are fixed
+// (the browser clock and the file dates), so two runs on the same machine give the same images. Before the first run: npx playwright install chromium.
 // Needs port 4317 free: the server address shows in the screenshots.
 //
 //   npm run screenshots              every image
@@ -17,6 +17,7 @@ const path = require('node:path');
 const { chromium } = require('@playwright/test');
 const demo = require('./screenshots/demo');
 const { encodeGif } = require('./screenshots/gif');
+const { encodeAnimatedWebp } = require('./screenshots/webp');
 const cifra = require('../public/js/cifra.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -128,7 +129,7 @@ async function newPage(browser, server, { hash = '', width = 1440, height = 900,
   await page.fill('#pass', PASS);
   await page.click('#submit');
   await page.waitForURL((u) => !u.pathname.startsWith('/login'));
-  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content').first().waitFor();
+  await page.locator('#startPage:not([hidden]) .start-head, .workspace .cm-content:visible').first().waitFor();
   if (hash) {
     await page.goto(server.base + '/#' + hash);
     await page.locator(READY).first().waitFor();
@@ -167,6 +168,50 @@ async function toWebp(png) {
     c.getContext('2d').drawImage(img, 0, 0);
     return c.toDataURL('image/webp', q).split(',')[1];
   }, { b64: png.toString('base64'), q: QUALITY }), 'base64');
+}
+
+// Um retângulo de uma captura, em WebP
+async function webpCrop(png, { x, y, w, h }, q) {
+  return Buffer.from(await converter.evaluate(async ({ b64, x, y, w, h, q }) => {
+    const img = new Image();
+    img.src = 'data:image/png;base64,' + b64;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h);
+    return c.toDataURL('image/webp', q).split(',')[1];
+  }, { b64: png.toString('base64'), x, y, w, h, q }), 'base64');
+}
+
+// Um WebP animado a partir de capturas: frames [{ png, duration (ms) }]. O primeiro fotograma vai inteiro; cada um
+// dos outros leva só o retângulo que mudou (os fotogramas iguais ao anterior somam-se a ele)
+async function animatedWebp(frames, q) {
+  const out = [];
+  let prev = null, width = 0, height = 0;
+  for (const f of frames) {
+    const px = await pixels(f.png);
+    let r;
+    if (!prev) {
+      ({ width, height } = px);
+      r = { x: 0, y: 0, w: width, h: height };
+    } else {
+      let x0 = width, y0 = height, x1 = -1, y1 = -1;
+      const a = prev.data, b = px.data;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0, i = y * width * 4; x < width; x++, i += 4) {
+          if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+      }
+      if (x1 < 0) { out[out.length - 1].duration += f.duration; continue; }
+      x0 -= x0 % 2; y0 -= y0 % 2; // o WebP só aceita posições pares
+      r = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    }
+    out.push({ webp: await webpCrop(f.png, r, q), x: r.x, y: r.y, duration: f.duration });
+    prev = px;
+  }
+  return { webp: encodeAnimatedWebp(out, width, height), frames: out.length };
 }
 
 async function pixels(png) {
@@ -250,6 +295,6 @@ async function main() {
 }
 
 // As capturas, pela ordem em que aparecem no README
-Object.assign(shots, require('./screenshots/shots')({ newPage, go, settle, snap, save, sideBySide, pixels, encodeGif, demo, OUT, written }));
+Object.assign(shots, require('./screenshots/shots')({ newPage, go, settle, snap, save, sideBySide, pixels, encodeGif, animatedWebp, demo, OUT, written }));
 
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });
