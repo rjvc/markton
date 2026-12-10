@@ -105,12 +105,12 @@ test('sem nomes antigos não há avisos de variáveis obsoletas', async (t) => {
   assert.doesNotMatch(srv.output(), /obsoleta/);
 });
 
-// O ambiente que o docker-compose.coolify.yml dá ao contentor, para as variáveis que mudaram de nome, a partir das
+// O ambiente que o docker-compose.yaml (o do Coolify) dá ao contentor, para as variáveis que mudaram de nome, a partir das
 // Environment Variables do Coolify (só a forma ${X:-valor} que o ficheiro usa nelas)
 function ambienteCoolify(vars) {
   const { RENOMEADAS } = require('../../lib/ambiente');
   const nomes = new Set([...Object.keys(RENOMEADAS), ...Object.values(RENOMEADAS)]);
-  const yml = fs.readFileSync(path.join(ROOT, 'deploy', 'docker-compose.coolify.yml'), 'utf8');
+  const yml = fs.readFileSync(path.join(ROOT, 'docker-compose.yaml'), 'utf8');
   const env = {};
   for (const [, k, v] of yml.matchAll(/^\s+- ([A-Z_0-9]+)=(.*)$/gm)) {
     if (!nomes.has(k)) continue;

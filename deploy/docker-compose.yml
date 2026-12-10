@@ -1,4 +1,4 @@
-# Minimal install, without Coolify (for Coolify, use docker-compose.coolify.yml in this folder).
+# Minimal install, without Coolify (Coolify uses docker-compose.yaml at the repository root).
 # Usage: docker compose -f deploy/docker-compose.yml up -d, then open http://localhost:3000. On the first start a
 # wizard creates the account; it asks for the setup code that `docker compose logs markton` shows.
 # Or define the account here instead (no wizard): put AUTH_USER and AUTH_PASS (12+ characters) in a .env next to

@@ -1,13 +1,15 @@
-# Coolify: Build Pack "Docker Compose", Base Directory / and Docker Compose Location /deploy/docker-compose.coolify.yml (see "Coolify" in the README).
-# For a minimal install without Coolify, use docker-compose.yml in this folder.
-# Coolify wires the domain (SERVICE_URL_MARKTON_3000). On the first start a wizard creates the account in the browser:
+# Coolify. Create a resource from this repository and keep what Coolify detects: this file at the repository root
+# makes it pick the "Docker Compose" build pack with this file (Docker Compose Location /docker-compose.yaml), and
+# it keeps the data in a persistent volume (markton_data, at /data). See "Coolify" in the README.
+# For a minimal install without Coolify (published image, port 3000), use deploy/docker-compose.yml.
+# Coolify generates the domain (SERVICE_URL_MARKTON_3000). On the first start a wizard creates the account in the browser:
 # it asks for the setup code shown in the service's Logs tab. Or set AUTH_USER and AUTH_PASS in Environment Variables.
+# The service name (markton) and the volume (markton_data at /data) must not change: Coolify names the Docker volume
+# after them, so another name would start existing installs on an empty data folder (test/integration/coolify.test.js).
 services:
   markton:
-    # The image is built from the repository root. Coolify runs Compose in the Base Directory (/), not in this
-    # file's folder, so paths resolve from the repository root: "." is the root, and ".." would leave the
-    # repository and Coolify would refuse the deploy. Outside Coolify, run it the same way, from the root:
-    #   docker compose --project-directory . -f deploy/docker-compose.coolify.yml up -d
+    # The image is built from the repository root ("."), where this file is. Outside Coolify it builds the same way
+    # (docker compose up -d in a clone), but it publishes no port: Coolify's proxy (Traefik) is meant to be in front.
     build:
       context: .
       dockerfile: Dockerfile

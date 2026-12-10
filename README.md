@@ -250,10 +250,14 @@ curl http://localhost:3000/healthz   # ok
 
 ### Coolify
 
-1. In Coolify: your project, *+ New Resource*, *Public Repository* with `https://github.com/rjvc/markton` (or your fork).
-2. *Build Pack*: **Docker Compose**; *Base Directory*: `/`; *Docker Compose Location*: `/deploy/docker-compose.coolify.yml`. Keep the base directory at the repository root: Coolify resolves the file's paths from there.
-3. On the `markton` service, set the domain, for example `https://notes.example.com:3000` (the `:3000` names the internal port; it doesn't expose it).
-4. *Deploy*. Then open the domain: the setup wizard asks for the setup code, which is in the service's *Logs* tab.
+1. In Coolify: your project, *+ New Resource*, *Public Repository* with `https://github.com/rjvc/markton` (or your fork), and keep what Coolify detects: the **Docker Compose** build pack with `docker-compose.yaml` from the repository root. That file keeps the notes in a persistent volume (`markton_data`, at `/data`) and gives the `markton` service a generated domain.
+2. *Deploy*, then open the domain. The setup wizard asks for the setup code, which is in the service's *Logs* tab.
+
+The generated domain is on your server's wildcard domain, or on `sslip.io` when there is none, and it's plain `http`. For your own domain, set it on the `markton` service before deploying, for example `https://notes.example.com:3000` (the `:3000` names the internal port; it doesn't expose it).
+
+The **Dockerfile** build pack also builds Markton, but then nothing keeps `/data`: each deploy starts a new container on an empty data folder (the previous one is left behind as an unnamed Docker volume). If you use it anyway, add a volume under *Persistent Storage* with the destination path `/data` before the first deploy.
+
+Upgrading an install whose *Docker Compose Location* points at the Coolify file in `deploy/`: that file moved to the repository root, so change the location to `/docker-compose.yaml`. It's the same file with the same volume, so the data stays.
 
 To define the account with variables instead, set both `AUTH_USER` and `AUTH_PASS` in *Environment Variables* before deploying. Installs made before the wizard existed keep working unchanged: they have `AUTH_USER` set and the password Coolify generated then (`SERVICE_PASSWORD_MARKTON`), which is still used when `AUTH_USER` is set and `AUTH_PASS` is empty.
 

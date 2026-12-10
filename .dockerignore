@@ -12,3 +12,4 @@ deploy
 export
 *.md
 !welcome/*.md
+docker-compose.yaml
