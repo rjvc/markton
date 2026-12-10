@@ -1,6 +1,7 @@
 # Coolify: Build Pack "Docker Compose", Base Directory / and Docker Compose Location /deploy/docker-compose.coolify.yml (see "Coolify" in the README).
 # For a minimal install without Coolify, use docker-compose.yml in this folder.
-# Coolify generates the password (SERVICE_PASSWORD_MARKTON) and wires the domain (SERVICE_URL_MARKTON_3000); you set the user.
+# Coolify wires the domain (SERVICE_URL_MARKTON_3000). On the first start a wizard creates the account in the browser:
+# it asks for the setup code shown in the service's Logs tab. Or set AUTH_USER and AUTH_PASS in Environment Variables.
 services:
   markton:
     # The image is built from the repository root. Coolify runs Compose in the Base Directory (/), not in this
@@ -12,9 +13,12 @@ services:
       dockerfile: Dockerfile
     environment:
       - SERVICE_URL_MARKTON_3000
-      # Required, no default: set it in Environment Variables
-      - AUTH_USER=${AUTH_USER:?Set AUTH_USER (the login name)}
-      - AUTH_PASS=${SERVICE_PASSWORD_MARKTON}
+      # Optional: the account (both, or neither). Without them, the setup wizard creates it in the browser
+      - AUTH_USER=${AUTH_USER:-}
+      - AUTH_PASS=${AUTH_PASS:-}
+      # Installs made before the wizard: the password Coolify generated then. Only used together with AUTH_USER,
+      # when AUTH_PASS is empty (so those installs keep signing in with it)
+      - SERVICE_PASSWORD_MARKTON=${SERVICE_PASSWORD_MARKTON:-}
       # Coolify puts Traefik in front: the client IP and HTTPS come from X-Forwarded-For and X-Forwarded-Proto
       - TRUST_PROXY=${TRUST_PROXY:-true}
       # Automatic backup to a private repository (see "Backups" in the README)

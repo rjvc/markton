@@ -81,7 +81,8 @@ test('backup: as entradas são lidas uma de cada vez (um anexo só é lido quand
   }
   assert.equal(names.filter((n) => n.startsWith('media/')).length, 1);
   assert.ok(names.includes('Nota.md'));
-  assert.ok(names.every((n) => n === 'Nota.md' || /^media\/[a-f0-9]{32}\.png$/.test(n)));
+  assert.ok(names.every((n) => n === 'Nota.md' || /^media\/[a-f0-9]{32}\.png$/.test(n) || n === '.markton-backup.json'), names.join(', '));
+  assert.equal(names[names.length - 1], '.markton-backup.json'); // (o manifesto no fim)
   // o ZIP em fluxo (uma entrada de cada vez) lê-se de volta
   const entries = [{ name: 'a.md', data: Buffer.from('a'.repeat(1000)), mtime: new Date(2026, 0, 1) }, { name: 'b.png', data: png, stored: true, mtime: new Date(2026, 0, 1) }];
   const z = zipWriter();

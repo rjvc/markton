@@ -193,7 +193,7 @@ Then ask, in Claude Code, something like *"Read my note Website relaunch and add
 - **Folder colours**: **⋯ → Color** on a folder picks one of 8 colours (the same as the spaces'), or none. The colour is saved in that space's configuration, and it stays when the folder is renamed, moved to another space or restored from the trash.
 - **Work with several notes**: tabs with a preview tab, back and forward history, and two notes side by side on wide screens.
 - **Links stay right**: renaming or moving a note updates every `[[link]]` to it; unlinked mentions can be linked with one click.
-- **Import and export**: import `.md` files or a whole folder of notes, with the images they use; export a note as Markdown, HTML (images included) or PDF; download everything as a `.zip`.
+- **Import and export**: import `.md` files or a whole folder of notes, with the images they use; export a note as Markdown, HTML (images included) or PDF; download everything as a `.zip`, and restore that `.zip` (or merge it) on this or another server from **Settings → Data and backup**, or by dropping it on the window.
 - **Images and PDFs**: paste, drag or pick them; they are stored next to the notes.
 - **Sync**: the app saves as you type, checks for changes from other devices every 20 seconds, and warns about conflicts.
 - **Sign-in**: a password, plus optional two-step verification with an authenticator app (TOTP) or passkeys, recovery codes, "remember this device" and a list of active sessions.
@@ -203,21 +203,37 @@ Then ask, in Claude Code, something like *"Read my note Website relaunch and add
 ## Quick start with Docker
 
 ```sh
+curl -fsSL -O https://raw.githubusercontent.com/rjvc/markton/main/deploy/docker-compose.yml
+docker compose up -d
+docker compose logs markton   # the setup code
+```
+
+Open <http://localhost:3000>. There is no account yet, so a setup wizard opens:
+
+1. Choose the language (English or Portuguese).
+2. Enter the **setup code** from the server log. It's printed on start, in three groups of four characters, and it's what stops anyone who reaches a freshly published server before you from taking it over. With Compose, `docker compose logs markton` shows it; in Coolify, the service's *Logs* tab. The code works once and for 1 hour; when it expires, or after too many wrong attempts, a new one is printed (restarting the server prints a new one too).
+3. Choose the user name and the password (12 or more characters).
+4. Optionally, turn on two-step verification (an authenticator app or a passkey), or skip it.
+5. Optionally, open **Settings → Data and backup** to set up the backup, or skip it.
+6. You're signed in: open the welcome note, created in the language you chose.
+
+Once the account exists, the wizard is gone for good (its pages answer `404`, also after a restart). The account is kept in the data folder (`.markton-password.json`, with a scrypt hash of the password), so updating or re-creating the container keeps it.
+
+**Or define the account with variables**, with no wizard: set both `AUTH_USER` and `AUTH_PASS` (12 or more characters). With Compose, put them in a `.env` next to `docker-compose.yml`:
+
+```sh
 curl -fsSL -O https://raw.githubusercontent.com/rjvc/markton/main/deploy/docker-compose.yml -O https://raw.githubusercontent.com/rjvc/markton/main/.env.example
 cp .env.example .env    # then edit .env: set AUTH_USER and AUTH_PASS (12+ characters)
 docker compose up -d
 ```
 
-Open <http://localhost:3000> and sign in. On the first start, with an empty data folder, Markton creates a welcome note in the language of whoever signs in first.
+With both set, the server works exactly as before the wizard existed. Setting only one of them is an error, and so is a password under 12 characters: the server refuses to start. Everything Markton stores lives in `/data`, which the Compose file keeps in the `markton_data` volume. `TZ` and `TRUST_PROXY` can also go in `.env`; for the other settings under [Configuration](#configuration), add them under `environment:` in `docker-compose.yml`.
 
-`AUTH_USER` and `AUTH_PASS` are required: there is no built-in account, and without them (or with a password under 12 characters) the server refuses to start. Everything Markton stores lives in `/data`, which the Compose file keeps in the `markton_data` volume. `TZ` and `TRUST_PROXY` can also go in `.env`; for the other settings under [Configuration](#configuration), add them under `environment:` in `docker-compose.yml`.
-
-Without Compose:
+Without Compose (then `docker logs markton` for the setup code, or add `-e AUTH_USER=me -e AUTH_PASS='a-long-password'` to skip the wizard):
 
 ```sh
 docker run -d --name markton --restart unless-stopped -p 3000:3000 \
-  -e AUTH_USER=me -e AUTH_PASS='a-long-password' -e TRUST_PROXY=false \
-  -v markton_data:/data ghcr.io/rjvc/markton:latest
+  -e TRUST_PROXY=false -v markton_data:/data ghcr.io/rjvc/markton:latest
 ```
 
 The image is published for `linux/amd64` and `linux/arm64`, as `ghcr.io/rjvc/markton:latest` (the newest release) and `ghcr.io/rjvc/markton:vX.Y.Z`.
@@ -228,7 +244,7 @@ To build the image yourself from a clone of this repository:
 
 ```sh
 docker build -t markton .
-docker run -d --name markton -p 3000:3000 -e AUTH_USER=me -e AUTH_PASS='a-long-password' -v markton_data:/data markton
+docker run -d --name markton -p 3000:3000 -v markton_data:/data markton
 curl http://localhost:3000/healthz   # ok
 ```
 
@@ -237,8 +253,9 @@ curl http://localhost:3000/healthz   # ok
 1. In Coolify: your project, *+ New Resource*, *Public Repository* with `https://github.com/rjvc/markton` (or your fork).
 2. *Build Pack*: **Docker Compose**; *Base Directory*: `/`; *Docker Compose Location*: `/deploy/docker-compose.coolify.yml`. Keep the base directory at the repository root: Coolify resolves the file's paths from there.
 3. On the `markton` service, set the domain, for example `https://notes.example.com:3000` (the `:3000` names the internal port; it doesn't expose it).
-4. In *Environment Variables*, set `AUTH_USER`. Coolify generates the password (`SERVICE_PASSWORD_MARKTON`); you can change it and redeploy.
-5. *Deploy*.
+4. *Deploy*. Then open the domain: the setup wizard asks for the setup code, which is in the service's *Logs* tab.
+
+To define the account with variables instead, set both `AUTH_USER` and `AUTH_PASS` in *Environment Variables* before deploying. Installs made before the wizard existed keep working unchanged: they have `AUTH_USER` set and the password Coolify generated then (`SERVICE_PASSWORD_MARKTON`), which is still used when `AUTH_USER` is set and `AUTH_PASS` is empty.
 
 ## Run from source
 
@@ -247,8 +264,8 @@ Markton needs Node.js 22.9 or newer, and `git` only for the automatic backup. Th
 ```sh
 git clone https://github.com/rjvc/markton.git
 cd markton
-cp .env.example .env    # then set AUTH_USER and AUTH_PASS (12+ characters)
-npm start               # http://localhost:3000, notes in ./data
+cp .env.example .env    # optional: set AUTH_USER and AUTH_PASS (12+ characters) to skip the setup wizard
+npm start               # http://localhost:3000, notes in ./data (the setup code is in this terminal)
 ```
 
 `npm start` reads `.env` (variables already set in the environment win). To run the tests, install the development dependencies first:
@@ -269,8 +286,8 @@ Markton is configured with environment variables (a `.env` file next to `server.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `AUTH_USER` | (required) | The user name |
-| `AUTH_PASS` | (required) | The password, 12 or more characters. Changing the user or the password ends every session and revokes every API token |
+| `AUTH_USER` | | The user name. Set it together with `AUTH_PASS` to define the account here; without both, the [setup wizard](#quick-start-with-docker) creates it on the first start |
+| `AUTH_PASS` | | The password, 12 or more characters. Changing the user or the password ends every session and revokes every API token |
 | `PORT` | `3000` | The port |
 | `DATA_DIR` | `/data` | Where the notes are stored |
 | `TZ` | `UTC` in the Compose file, otherwise the system's | Time zone, e.g. `Europe/Lisbon`. Decides what "today" is for daily notes and overdue tasks asked for through the API or MCP |
@@ -295,7 +312,7 @@ Markton is configured with environment variables (a `.env` file next to `server.
 | `DISK_MIN_MB` | `256` | Below this much free disk space, agents can't write (`507`); the app still saves (`0` = no limit) |
 | `ALLOW_NO_AUTH` | | `true` starts without a password, **only** on a machine you trust with no outside access. The API and MCP are off, the log and the app warn, and the server only answers requests for `localhost` or `PUBLIC_URL` |
 
-The password can also be changed in the app (**Settings → Account and security → Change password**): it is then stored as a scrypt hash in the data folder and wins over `AUTH_PASS`. Forgot it? Change `AUTH_PASS` on the server and restart: the password set in the app is forgotten.
+The password can also be changed in the app (**Settings → Account and security → Change password**): it is then stored as a scrypt hash in the data folder and wins over `AUTH_PASS`. Forgot it? Set `AUTH_USER` and a new `AUTH_PASS` on the server and restart: the password set in the app (or in the setup wizard) is forgotten, and the one in the environment works. To start over with the wizard instead, stop the server, delete `.markton-password.json` from the data folder and start it without `AUTH_USER` and `AUTH_PASS`: the notes stay, and the two-step verification, sessions and remembered devices of the old account are forgotten when the new account is created.
 
 Some settings live in the app and apply on every device: the templates and journal folders and the daily note template (**Settings → Templates and journal**), the spaces, and whether images from other sites load in notes (**Settings → Editor and reading**).
 
@@ -309,9 +326,18 @@ Some settings live in the app and apply on every device: the templates and journ
 
 The status, the last error and a *Back up now* button are in **Settings → Data and backup**.
 
-**Manual.** **Settings → Data and backup → Back up everything (.zip)** downloads every note (as `.md`, in their folders) with the images and PDFs. On the server, copying the data folder is enough: each note is a `.md` file in its folder, images and PDFs are in `.media`, the version history in `.historico` and the trash in `.lixo`.
+**Manual (.zip).** **Settings → Data and backup → Back up everything (.zip)** downloads all the content and preferences: the notes and folders of every space (as `.md`; encrypted notes stay encrypted), the images and PDFs, the version history, the trash, the list of spaces and their settings, the favourites, the public links, the synced settings (templates and journal folders, images from other sites, folder colours) and a manifest (`.markton-backup.json`: format, Markton version, date). On the server, copying the data folder also works: each note is a `.md` file in its folder, images and PDFs are in `.media`, the version history in `.historico` and the trash in `.lixo`.
 
-**Restore.** On a new server, clone the backup repository into the data folder with `git clone -c core.symlinks=false …` and start Markton.
+**What a backup never has.** The password, two-step verification (TOTP and recovery codes), passkeys, sessions and remembered devices, API tokens and the server's session key. They only make sense on the instance that created them, and a lost `.zip` must not let anyone in; passkeys are also tied to the server's domain. After restoring on another server you keep that server's password and sign-in, and create new API tokens there.
+
+**Restore a .zip.** **Settings → Data and backup → Restore backup (.zip)**, or drop the `.zip` on the window. Markton checks the whole file first (unsafe paths, symbolic links, unsupported compression or encryption, invalid JSON, invalid space names, at most 100,000 files and 2 GB unpacked, counted while unpacking) and shows a summary: date and version of the backup, notes, spaces, images, history and trash. Then:
+
+- **Merge** adds what doesn't exist and replaces nothing. A note that already exists with different text comes in as *Name (2)*; identical notes are skipped. Older `.zip` files that only have notes are always merged.
+- **Replace everything** (you type a confirmation word) leaves exactly what's in the backup. Your current notes, folders, `.media`, `.historico`, `.lixo` and settings, favourites and public links are moved, untouched, to a `.restauro-<date>` folder inside the data folder. Your password, 2FA, passkeys, sessions and tokens stay as they are, so you stay signed in.
+
+The swap is all or nothing: if something fails half way (or the server stops), everything goes back to how it was, on the spot or at the next start. To undo a *Replace everything*, stop the server, move the notes, folders, `.media`, `.historico`, `.lixo` and the `.markton-config.json`, `.markton-meta.json` and `.markton-partilhas.json` files out of the data folder, move everything inside `.restauro-<date>` back into it, and start the server. Delete `.restauro-<date>` when you no longer need it.
+
+**Restore from the git repository.** On a new server, clone the backup repository into the data folder with `git clone -c core.symlinks=false …` and start Markton.
 
 ## Encrypted notes
 
@@ -442,6 +468,7 @@ Releases are tagged `vX.Y.Z`; pin a tag instead of `latest` if you prefer to upd
 - Sessions are server-side, in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` and `__Host-` over HTTPS), and last 7 days; you can list and end them in **Settings → Sessions**.
 - Optional two-step verification with TOTP and passkeys (WebAuthn), with recovery codes; security settings always ask for the password.
 - Sign-in is rate-limited per network and globally, with a random delay on each failure.
+- Without an account, the server only opens the setup wizard, which needs the one-time setup code from the server log (60 random bits, valid for 1 hour, compared in constant time, limited per network and to 10 wrong attempts per code). The account can be created only once, even with simultaneous requests.
 - Changes are only accepted from the same origin, with a strict Content-Security-Policy (no inline scripts or `eval`), HSTS over HTTPS, and HTML in notes sanitised with DOMPurify.
 - The app loads nothing from other sites. Images from other sites in your notes load only if you allow it (**Settings → Editor and reading → Images from other sites**: always, ask, or never).
 - Encrypted notes are encrypted and decrypted only in the browser.
