@@ -18,6 +18,7 @@ Your notes are plain `.md` files in ordinary folders, which you can open with an
 Markton is for one person: a single account, on as many devices as you like. [Install it with one command](#install).
 
 - [Features](#features)
+- [How Markton compares](#how-markton-compares)
 - [Install](#install)
 - [Run from source](#run-from-source)
 - [Configuration](#configuration)
@@ -202,6 +203,19 @@ Then ask, in Claude Code, something like *"Read my note Website relaunch and add
 - **Sign-in**: a password, plus optional two-step verification with an authenticator app (TOTP) or passkeys, recovery codes, "remember this device" and a list of active sessions.
 - **Appearance**: light, dark or automatic theme, an accent colour, text size and width. The interface is in English and European Portuguese (it follows the browser; change it in **Settings → Appearance → Language**).
 - **Keyboard first**: press `?` in the app for the full list of shortcuts.
+
+## How Markton compares
+
+| | Markton | Obsidian with Sync | Joplin Server | SilverBullet | Memos |
+| --- | --- | --- | --- | --- | --- |
+| Self-hosted | Yes | No: Sync is a hosted service | Yes | Yes | Yes |
+| Notes as plain `.md` files | Yes | Yes | No: a database | Yes | No: a database |
+| End-to-end encryption | Per note, opt-in | Yes, by default | Yes, opt-in | No | No |
+| API and MCP | REST API and MCP server | CLI and plugin API | Data API and MCP in the desktop app | HTTP API, MCP (experimental) | REST and gRPC APIs, MCP server |
+| License | MIT | Proprietary: free app, paid Sync | Personal-use license (apps: AGPL-3.0) | MIT | MIT |
+| Install | One Docker container | Desktop and mobile apps | Docker, with SQLite or PostgreSQL | Docker or a single binary | Docker or a single binary |
+
+From each project's own documentation, December 2026.
 
 ## Install
 
