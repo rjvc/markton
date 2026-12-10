@@ -195,6 +195,7 @@ Then ask, in Claude Code, something like *"Read my note Website relaunch and add
 - **Links stay right**: renaming or moving a note updates every `[[link]]` to it; unlinked mentions can be linked with one click.
 - **Import and export**: import `.md` files or a whole folder of notes, with the images they use; export a note as Markdown, HTML (images included) or PDF; download everything as a `.zip`, and restore that `.zip` (or merge it) on this or another server from **Settings → Data and backup**, or by dropping it on the window.
 - **Images and PDFs**: paste, drag or pick them; they are stored next to the notes.
+- **Copy code**: code blocks, and inline code written with three or more backticks, have a copy button in Read and Formatted modes; in Read mode, one click on `single-backtick` code copies it. It also works over plain http.
 - **Sync**: the app saves as you type, checks for changes from other devices every 20 seconds, and warns about conflicts.
 - **Sign-in**: a password, plus optional two-step verification with an authenticator app (TOTP) or passkeys, recovery codes, "remember this device" and a list of active sessions.
 - **Appearance**: light, dark or automatic theme, an accent colour, text size and width. The interface is in English and European Portuguese (it follows the browser; change it in **Settings → Appearance → Language**).
