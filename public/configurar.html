@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F3F4F1">
+  <meta name="robots" content="noindex, nofollow">
+  <title data-i18n="configurar.tituloPagina"></title>
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+  <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
+  <script src="/theme.js"></script>
+  <script src="/i18n/en.js"></script>
+  <script src="/i18n/pt-PT.js"></script>
+  <script src="/js/i18n.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-page setup-page">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 018 0v2.5"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L19 4M16 7l2.5 2.5M14 9l2 2"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></symbol>
+      <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5"/></symbol>
+      <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5v10a1 1 0 001 1h12a1 1 0 001-1v-10M10 12.5h4"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></symbol>
+    </defs>
+  </svg>
+
+  <main class="login-shell">
+    <section class="login-card setup-card" aria-labelledby="setupTitle">
+      <div class="login-brand">
+        <svg class="mark" viewBox="0 0 72 72" width="40" height="40" aria-hidden="true"><path class="mark-leaf" d="M12 6h30c14 0 24 10 24 24v30a6 6 0 0 1-6 6H30C16 66 6 56 6 42V12a6 6 0 0 1 6-6z"/><path class="mark-lines" d="M20 26h28M20 36h32M20 46h18"/></svg>
+        <span>Markton</span>
+      </div>
+      <p class="setup-step" id="setupStep" aria-live="polite"></p>
+      <h1 id="setupTitle"></h1>
+
+      <!-- 1. A língua -->
+      <div class="setup-pane" data-passo="lingua" hidden>
+        <p class="login-sub" data-i18n="configurar.linguaTexto"></p>
+        <div class="setup-choices" id="langChoices"></div>
+      </div>
+
+      <!-- 2. O código dos registos -->
+      <form class="setup-pane" data-passo="codigo" id="codeForm" novalidate hidden>
+        <p class="login-sub" data-i18n="configurar.codigoTexto"></p>
+        <div class="mfa-head"><svg><use href="#i-terminal"/></svg><div><strong data-i18n="configurar.codigoOnde"></strong>
+          <span><span data-i18n="configurar.codigoDocker"></span> <code>docker compose logs markton</code></span>
+          <span data-i18n="configurar.codigoCoolify"></span></div></div>
+        <div class="field">
+          <label for="setupCode" data-i18n="configurar.codigoLabel"></label>
+          <input id="setupCode" name="setup-code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40" placeholder="ABCD-EFGH-JKLM">
+        </div>
+        <p class="setup-note" data-i18n="configurar.codigoNovo"></p>
+        <div class="login-error" id="codeError" role="alert" hidden><svg><use href="#i-alert"/></svg><span></span></div>
+        <button class="btn primary login-submit" id="codeSubmit" type="submit"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="configurar.continuar"></span></button>
+      </form>
+
+      <!-- 3. O utilizador e a password -->
+      <form class="setup-pane" data-passo="conta" id="accountForm" novalidate hidden>
+        <p class="login-sub" data-i18n="configurar.contaTexto"></p>
+        <div class="field">
+          <label for="newUser" data-i18n="login.utilizador"></label>
+          <input id="newUser" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="120">
+        </div>
+        <div class="field">
+          <label for="newPass" data-i18n="login.password"></label>
+          <input id="newPass" name="new-password" type="password" autocomplete="new-password" maxlength="256">
+        </div>
+        <div class="field">
+          <label for="newPass2" data-i18n="configurar.repetir"></label>
+          <input id="newPass2" name="new-password-repeat" type="password" autocomplete="new-password" maxlength="256">
+        </div>
+        <div class="login-error" id="accountError" role="alert" hidden><svg><use href="#i-alert"/></svg><span></span></div>
+        <button class="btn primary login-submit" id="accountSubmit" type="submit"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="configurar.criar"></span></button>
+      </form>
+
+      <!-- 4. O segundo fator (opcional) -->
+      <div class="setup-pane" data-passo="seguranca" hidden>
+        <p class="login-sub" data-i18n="configurar.segurancaTexto"></p>
+        <div class="setup-choices" id="mfaChoices">
+          <button type="button" class="btn login-submit" id="useTotp"><svg><use href="#i-shield"/></svg><span class="label" data-i18n="configurar.usarTotp"></span></button>
+          <button type="button" class="btn login-submit" id="usePasskey"><svg><use href="#i-key"/></svg><span class="label" data-i18n="configurar.usarPasskey"></span></button>
+        </div>
+        <div class="setup-sub" id="totpBox" hidden>
+          <p class="setup-note" data-i18n="app.seguranca.totpPasso1"></p>
+          <div class="qr" id="totpQr"></div>
+          <details class="manual"><summary data-i18n="app.seguranca.totpManual"></summary><code class="secret" id="totpSecret"></code></details>
+          <p class="setup-note" data-i18n="app.seguranca.totpPasso2"></p>
+          <div class="field"><input id="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" data-i18n-aria-label="app.seguranca.codigo6"></div>
+          <button type="button" class="btn primary login-submit" id="totpSubmit"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="app.seguranca.ativar"></span></button>
+        </div>
+        <div class="setup-sub" id="codesBox" hidden>
+          <p class="setup-note" data-i18n="app.seguranca.codigosIntro"></p>
+          <pre class="codes" id="codesList"></pre>
+          <div class="setup-row">
+            <button type="button" class="btn" id="codesCopy" data-i18n="comum.copiar"></button>
+            <button type="button" class="btn" id="codesDownload" data-i18n="app.seguranca.descarregar"></button>
+          </div>
+        </div>
+        <div class="login-error" id="mfaError" role="alert" hidden><svg><use href="#i-alert"/></svg><span></span></div>
+        <p class="setup-ok" id="mfaOk" role="status" hidden><svg><use href="#i-check"/></svg><span></span></p>
+        <button type="button" class="btn primary login-submit" id="mfaNext" hidden data-i18n="configurar.continuar"></button>
+        <div class="mfa-links"><span></span><button type="button" class="link-btn" id="mfaSkip" data-i18n="configurar.saltar"></button></div>
+      </div>
+
+      <!-- 5. O backup (opcional) -->
+      <div class="setup-pane" data-passo="backup" hidden>
+        <p class="login-sub" data-i18n="configurar.backupTexto"></p>
+        <a class="btn login-submit" id="backupLink" href="/#/definicoes/dados"><svg><use href="#i-archive"/></svg><span class="label" data-i18n="configurar.backupAbrir"></span></a>
+        <div class="mfa-links"><span></span><button type="button" class="link-btn" id="backupSkip" data-i18n="configurar.saltar"></button></div>
+      </div>
+
+      <!-- 6. Pronto -->
+      <div class="setup-pane" data-passo="fim" hidden>
+        <p class="login-sub" data-i18n="configurar.fimTexto"></p>
+        <a class="btn primary login-submit" id="finish" href="/"><span class="label" data-i18n="configurar.fimAbrir"></span></a>
+      </div>
+
+      <p class="login-foot"><svg><use href="#i-lock"/></svg><span data-i18n="configurar.rodape"></span></p>
+    </section>
+  </main>
+
+  <script src="/vendor/qrcode.min.js"></script>
+  <script src="/configurar.js"></script>
+</body>
+</html>

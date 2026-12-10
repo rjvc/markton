@@ -21,6 +21,7 @@ const { migrarDados } = require('./lib/migrar');
 const { createRoutes } = require('./lib/api-rotas');
 const { buildOpenapi } = require('./lib/openapi');
 const { aplicarNomesAntigos } = require('./lib/ambiente');
+const { createSetup } = require('./lib/configurar');
 const I18N = require('./public/js/i18n.js');
 const { httpError, mensagem } = require('./lib/erro');
 
@@ -30,8 +31,15 @@ for (const aviso of aplicarNomesAntigos(process.env)) console.warn(aviso);
 const PORT = Number(process.env.PORT || 3000);
 const DATA_DIR = path.resolve(process.env.DATA_DIR || '/data');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const AUTH_USER = process.env.AUTH_USER || '';
-const AUTH_PASS = process.env.AUTH_PASS || '';
+// A conta: AUTH_USER e AUTH_PASS no ambiente ou, sem eles, a criada no assistente do primeiro arranque
+// (.markton-password.json, com o utilizador e o hash da password). Sem nenhuma das duas, o servidor arranca em modo
+// de configuração (ver SETUP).
+const ENV_USER = process.env.AUTH_USER || '';
+// (Coolify, instalações de antes do assistente: a password era a que o Coolify gerou, SERVICE_PASSWORD_MARKTON. Só
+// vale com AUTH_USER e sem AUTH_PASS; sozinha, numa instalação nova, não conta: abre-se o assistente.)
+const AUTH_PASS = process.env.AUTH_PASS || (ENV_USER ? process.env.SERVICE_PASSWORD_MARKTON || '' : '');
+const ENV_AUTH = Boolean(ENV_USER && AUTH_PASS);
+let AUTH_USER = ENV_USER;
 const ALLOW_NO_AUTH = process.env.ALLOW_NO_AUTH === 'true';
 const MAX_BODY = 5 * 1024 * 1024;
 // Mudar o nome, mover ou restaurar uma pasta com notas cifradas leva os ficheiros cifrados de novo (ver cipherFiles)
@@ -43,7 +51,10 @@ const COOKIE_SECURE = (process.env.COOKIE_SECURE || 'auto').toLowerCase(); // au
 // X-Forwarded-For (e o -Proto e o -Host) seria escolhido por quem faz o pedido e anulava o limite de tentativas por rede.
 const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 const SECRET_FILE = path.join(DATA_DIR, '.markton-secret');
-const AUTH_ON = Boolean(AUTH_USER && AUTH_PASS);
+let AUTH_ON = ENV_AUTH;
+// Modo de configuração: não há conta (nem as variáveis nem o ficheiro da password) e o login não está desligado com
+// ALLOW_NO_AUTH. Todas as páginas levam ao assistente (/configurar) e a API responde 503 até a conta ser criada.
+let SETUP = false;
 // Emergência: perdeste o telemóvel e os códigos de recuperação -> DISABLE_2FA=true, entra, reconfigura, remove a variável
 const DISABLE_2FA = process.env.DISABLE_2FA === 'true';
 const REMEMBER_TTL = Math.max(1, Number(process.env.REMEMBER_DAYS || 30)) * 24 * 3600 * 1000;
@@ -81,15 +92,15 @@ const PUBLIC_URL = (() => {
 // Uma password curta cai com as tentativas que o limite global ainda deixa fazer (cerca de 4 800 por dia):
 // o servidor não arranca com menos de 12 caracteres (o mesmo mínimo de «Mudar password» na app)
 const PASS_MIN = 12;
-if (AUTH_ON && AUTH_PASS.length < PASS_MIN) {
+if ((ENV_USER || AUTH_PASS) && !ENV_AUTH) {
+  console.error('Define AUTH_USER e AUTH_PASS (os dois) ou nenhum: sem eles, a conta cria-se no browser, no primeiro arranque.');
+  process.exit(1);
+}
+if (ENV_AUTH && AUTH_PASS.length < PASS_MIN) {
   console.error(`AUTH_PASS tem de ter pelo menos ${PASS_MIN} caracteres (tem ${AUTH_PASS.length}). Usa uma password mais longa, por exemplo gerada com: openssl rand -base64 24`);
   process.exit(1);
 }
 
-if (!AUTH_ON && !ALLOW_NO_AUTH) {
-  console.error('AUTH_USER e AUTH_PASS são obrigatórios. Para correr sem autenticação, define ALLOW_NO_AUTH=true.');
-  process.exit(1);
-}
 // Nota de boas-vindas semeada no primeiro arranque (caderno vazio), em inglês ou em português. Com WELCOME_LANG (en ou
 // pt-PT) é dessa língua e semeia-se ao arrancar; sem ela, segue a língua da app: espera pelo primeiro pedido com sessão
 // e sai na língua de quem entra (a das Definições ou a do browser; ver seedWelcome).
@@ -198,11 +209,12 @@ function isHttps(req) {
 
 let SECRET = null;
 let PASS_VERSION = '';
-// Password mudada na app: hash scrypt em .markton-password.json, que vale em vez de AUTH_PASS.
-// Guarda também uma marca do AUTH_PASS dessa altura: se AUTH_PASS mudar no servidor, volta a valer AUTH_PASS (para repor).
-// A marca é um hash scrypt com sal próprio: não depende da chave das sessões (mudar SESSION_SECRET não repõe a password).
+// Password mudada na app, ou conta criada no assistente: hash scrypt em .markton-password.json, que vale em vez de
+// AUTH_PASS. Guarda também uma marca do AUTH_PASS dessa altura: se AUTH_PASS mudar no servidor, volta a valer AUTH_PASS
+// (para repor). A marca é um hash scrypt com sal próprio: não depende da chave das sessões (mudar SESSION_SECRET não
+// repõe a password). Guarda ainda o utilizador: sem AUTH_USER e AUTH_PASS no ambiente, a conta é a do ficheiro.
 const PASS_FILE = path.join(DATA_DIR, '.markton-password.json');
-let STORED_PASS = null; // { salt, hash, p, env, envSalt, changed }
+let STORED_PASS = null; // { user, salt, hash, p, env, envSalt, changed }
 // N=2^14, r=8, p=5: o custo recomendado pela OWASP sem passar dos 16 MB de memória por tentativa
 const SCRYPT_P = 5;
 const scrypt = (pass, salt, p = 1) => new Promise((resolve, reject) => crypto.scrypt(String(pass), Buffer.from(salt, 'base64url'), 32, { N: 16384, r: 8, p }, (e, k) => (e ? reject(e) : resolve(k))));
@@ -227,8 +239,23 @@ function computePassVersion() {
 async function loadStoredPass() {
   STORED_PASS = null;
   let p = null;
-  try { p = JSON.parse(await fs.readFile(PASS_FILE, 'utf8')); } catch { /* sem password mudada */ }
-  if (p && typeof p.hash === 'string' && typeof p.salt === 'string') {
+  let existe = false;
+  try { p = JSON.parse(await fs.readFile(PASS_FILE, 'utf8')); existe = true; } catch (e) { existe = e.code !== 'ENOENT'; }
+  const valido = Boolean(p && typeof p.hash === 'string' && typeof p.salt === 'string');
+  if (!ENV_AUTH) {
+    // Sem as variáveis: a conta é a do ficheiro. Um ficheiro estragado, ou de uma instalação que tinha AUTH_USER e
+    // AUTH_PASS e não guardava o utilizador, não abre o assistente (era deixar criar outra conta por cima): pára aqui.
+    if (!existe) return;
+    if (!valido || typeof p.user !== 'string' || !p.user) {
+      console.error(`${PASS_FILE} existe, mas não tem uma conta que se possa usar sem AUTH_USER e AUTH_PASS (é de uma instalação que os tinha, ou está estragado). Define AUTH_USER e AUTH_PASS para entrar (a password do ambiente passa a valer), ou apaga o ficheiro para criar a conta outra vez no browser.`);
+      process.exit(1);
+    }
+    STORED_PASS = p;
+    AUTH_USER = p.user;
+    AUTH_ON = true;
+    return;
+  }
+  if (valido) {
     let same = false;
     if (typeof p.envSalt === 'string') same = safeEqual(String(p.env), await envMark(p.envSalt));
     else if (p.env === legacyEnvMark()) {
@@ -238,6 +265,8 @@ async function loadStoredPass() {
       p.env = await envMark(p.envSalt);
       await writePassFile(p);
     }
+    // (com as variáveis, o utilizador é sempre o de AUTH_USER; o do ficheiro, que setStoredPass lá deixa, só conta se
+    // as variáveis saírem do ambiente)
     if (same) STORED_PASS = p;
     else {
       console.log('AUTH_PASS mudou no servidor: volta a valer a password do ambiente (a mudada na app foi esquecida).');
@@ -249,7 +278,7 @@ async function setStoredPass(pass) {
   const salt = crypto.randomBytes(16).toString('base64url');
   const hash = (await scrypt(pass, salt, SCRYPT_P)).toString('base64url');
   const envSalt = crypto.randomBytes(16).toString('base64url');
-  const rec = { salt, hash, p: SCRYPT_P, env: await envMark(envSalt), envSalt, changed: Date.now() };
+  const rec = { user: AUTH_USER, salt, hash, p: SCRYPT_P, env: await envMark(envSalt), envSalt, changed: Date.now() };
   await writePassFile(rec);
   STORED_PASS = rec;
   computePassVersion();
@@ -1493,6 +1522,153 @@ async function handleSecurity(req, res, parts, session) {
   fail(404, 'erro.rotaInexistente');
 }
 
+/* ---------- Primeiro arranque sem conta: o assistente (/configurar) ---------- */
+
+// O código de configuração (lib/configurar.js) sai nos registos, e só lá: é o que impede quem chegue primeiro a uma
+// instância acabada de publicar de ficar com ela. As tentativas erradas contam no limite por rede do login e num
+// limite global do próprio código (esgotado, sai um código novo).
+const SETUP_CODE_LINES = {
+  inicio: [],
+  expirou: ['The previous code expired (1 hour).', 'O código anterior expirou (1 hora).'], // i18n: fixo (registo do arranque)
+  esgotado: ['Too many wrong codes: the previous code no longer works.', 'Demasiados códigos errados: o anterior deixou de valer.'], // i18n: fixo (registo do arranque)
+  bilhete: ['The previous code was used, but no account was created in time.', 'O código anterior foi usado, mas a conta não chegou a ser criada.'] // i18n: fixo (registo do arranque)
+};
+function printSetupCode(code, motivo) {
+  const bar = '='.repeat(72);
+  const lines = [
+    bar,
+    '== Markton: there is no account yet. Open this server in a browser to create it.',
+    '== Markton: ainda não há conta. Abre este servidor no browser para a criar.', // i18n: fixo (registo do arranque)
+    ...(SETUP_CODE_LINES[motivo] || []).map((l) => '== ' + l),
+    `== Setup code / código de configuração: ${code}`, // i18n: fixo (registo do arranque)
+    '== Valid for 1 hour, once. / Vale 1 hora, uma vez.', // i18n: fixo (registo do arranque)
+    bar
+  ];
+  console.log(lines.join('\n'));
+}
+const setup = createSetup({ log: printSetupCode });
+const SETUP_PATHS = new Set(['/configurar', '/configurar.html', '/configurar.js']);
+const isSetupPath = (pathname) => pathname === '/api/configurar' || pathname.startsWith('/api/configurar/') || SETUP_PATHS.has(staticPath(pathname));
+const setupCookieName = (req) => (isHttps(req) ? '__Host-' : '') + 'markton_configurar';
+const SETUP_ERRORS = { errado: 'erro.configurarErrado', expirado: 'erro.configurarExpirado', usado: 'erro.configurarUsado', esgotado: 'erro.configurarEsgotado' };
+const USER_MAX = 120;
+let creatingAccount = false;
+
+async function handleSetup(req, res, url) {
+  const p = url.pathname;
+  const t = tDe(req);
+  const mutating = req.method !== 'GET' && req.method !== 'HEAD';
+  if (mutating && !sameOrigin(req)) return sendJson(res, 403, { error: t('erro.origemNaoPermitida') });
+  if (p === '/api/configurar/estado') {
+    allow(req, 'GET');
+    const ticket = setup.bilheteValido(readCookie(req, setupCookieName(req)));
+    return sendJson(res, 200, { passo: ticket ? 'conta' : 'codigo', passMin: PASS_MIN });
+  }
+  if (p === '/api/configurar/codigo') { allow(req, 'POST'); return handleSetupCode(req, res); }
+  if (p === '/api/configurar/conta') { allow(req, 'POST'); return handleSetupAccount(req, res); }
+  if (p === '/api/configurar' || p.startsWith('/api/configurar/')) return sendJson(res, 404, { error: t('erro.rotaInexistente') });
+  const rel = staticPath(p);
+  if (SETUP_PATHS.has(rel)) {
+    if (mutating) return send(res, 405, t('erro.metodoNaoPermitidoCurto'));
+    return serveStatic(req, res, new URL(rel === '/configurar.js' ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
+  }
+  // A API (a da app, a dos agentes e o MCP) ainda não existe: 503, com o sítio do assistente
+  if (p.startsWith('/api/') || isAgentPath(p) || mutating) {
+    res.setHeader('Retry-After', '60');
+    return sendJson(res, 503, { error: t('erro.porConfigurar'), configurar: '/configurar' });
+  }
+  if (isPublicAsset(p) && !['/login', '/login.html'].includes(rel)) return serveStatic(req, res, url);
+  // Qualquer outra página (a app, o login) leva ao assistente
+  return send(res, 302, '', { Location: '/configurar', 'Cache-Control': 'no-store' });
+}
+
+// Passo do código: troca-o por um bilhete, num cookie HttpOnly deste browser (o código deixa de servir)
+async function handleSetupCode(req, res) {
+  const ip = clientIp(req);
+  const wait = limiter.blocked(ip, { known: true });
+  if (wait) return tooMany(res, wait);
+  const body = await readBody(req, MAX_LOGIN_BODY);
+  const r = setup.trocar(typeof body.codigo === 'string' ? body.codigo : '');
+  const t = tDe(req);
+  if (!r.ok) {
+    limiter.fail(ip, { global: false });
+    await delay(300 + crypto.randomInt(300));
+    console.warn(`Configuração: código recusado (${r.motivo}) de ${ip}`);
+    const left = limiter.remaining(ip);
+    return sendJson(res, 401, { error: left ? t(SETUP_ERRORS[r.motivo] || SETUP_ERRORS.errado) : t('erro.demasiadasTentativas', { minutos: t('erro.minutos', { n: 15 }) }), motivo: r.motivo, remaining: left });
+  }
+  limiter.success(ip);
+  console.log(`Configuração: código aceite (${ip}). Falta criar a conta nesse browser.`);
+  res.setHeader('Set-Cookie', makeCookie(req, setupCookieName(req), r.bilhete, Math.max(1, Math.floor((r.exp - Date.now()) / 1000))));
+  return sendJson(res, 200, { ok: true });
+}
+
+// Grava o ficheiro da conta só se ainda não existir (atómico: um ficheiro completo, ou nenhum). false se já existia.
+async function createPassFileOnce(rec) {
+  const tmp = PASS_FILE + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
+  await fs.writeFile(tmp, JSON.stringify(rec), { mode: 0o600 });
+  try {
+    // link falha com EEXIST se o ficheiro já existir, mesmo vindo de outro processo
+    try { await fs.link(tmp, PASS_FILE); } catch (e) {
+      if (e.code === 'EEXIST') return false;
+      if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EXDEV'].includes(e.code)) throw e;
+      // (um disco sem ligações: a criação exclusiva também falha com EEXIST se já existir)
+      try { await fs.writeFile(PASS_FILE, JSON.stringify(rec), { flag: 'wx', mode: 0o600 }); } catch (e2) { if (e2.code === 'EEXIST') return false; throw e2; }
+    }
+    return true;
+  } finally {
+    await fs.rm(tmp, { force: true });
+  }
+}
+
+// Passo da conta: o utilizador e a password, com as regras de «Mudar password». Só uma vez, mesmo com dois pedidos
+// ao mesmo tempo: o bilhete gasta-se antes de qualquer espera, e o ficheiro só se cria se não existir.
+async function handleSetupAccount(req, res) {
+  const body = await readBody(req, MAX_LOGIN_BODY);
+  const t = tDe(req);
+  const cookie = readCookie(req, setupCookieName(req));
+  if (!setup.bilheteValido(cookie)) return sendJson(res, 401, { error: t('erro.configurarSemBilhete'), restart: true });
+  const user = typeof body.user === 'string' ? body.user.trim() : '';
+  const pass = typeof body.pass === 'string' ? body.pass : '';
+  if (!user) fail(400, 'erro.configurarUtilizador');
+  if (user.length > USER_MAX || /[\u0000-\u001f\u007f]/.test(user)) fail(400, 'erro.configurarUtilizadorInvalido', { max: USER_MAX });
+  if (pass.length < PASS_MIN) fail(400, 'erro.configurarPasswordCurta');
+  if (pass.length > 256) fail(400, 'erro.configurarPasswordLonga');
+  if (creatingAccount || !setup.gastar(cookie)) return sendJson(res, 409, { error: t('erro.contaJaCriada') });
+  creatingAccount = true;
+  let rec;
+  try {
+    const salt = crypto.randomBytes(16).toString('base64url');
+    const envSalt = crypto.randomBytes(16).toString('base64url');
+    rec = { user, salt, hash: (await scrypt(pass, salt, SCRYPT_P)).toString('base64url'), p: SCRYPT_P, env: await envMark(envSalt), envSalt, changed: Date.now(), created: Date.now() };
+    if (!(await createPassFileOnce(rec))) {
+      console.error(`Configuração: ${PASS_FILE} apareceu entretanto (outro processo?). A conta não foi criada aqui; reinicia o servidor.`);
+      setup.fechar();
+      return sendJson(res, 409, { error: t('erro.contaJaCriada') });
+    }
+  } catch (e) {
+    creatingAccount = false;
+    setup.reabrir(); // (sai um código novo nos registos, para tentar outra vez)
+    throw e;
+  }
+  // A conta existe: o assistente deixa de existir
+  STORED_PASS = rec;
+  AUTH_USER = user;
+  AUTH_ON = true;
+  SETUP = false;
+  setup.fechar();
+  computePassVersion();
+  // (uma pasta de dados com o segundo fator, sessões ou dispositivos de uma conta que já não existe: são esquecidos)
+  if (await security.reset()) console.warn('Configuração: a pasta de dados tinha segundo fator, sessões ou dispositivos lembrados de uma conta anterior: foram esquecidos.');
+  await tokens.prune(PASS_VERSION);
+  console.log('Configuração: conta criada no browser. O assistente deixou de existir.');
+  const out = await startSession(req, res, 'password');
+  res.setHeader('Set-Cookie', [...[].concat(res.getHeader('Set-Cookie') || []), makeCookie(req, setupCookieName(req), '', 0)]);
+  // A nota de boas-vindas (caderno vazio), já na língua escolhida no assistente: o último passo abre-a
+  if (welcomePending || welcomeSeeding) await seedWelcome(req);
+  return sendJson(res, 201, { ...out, boasVindas: welcomePath });
+}
+
 const server = http.createServer(async (req, res) => {
   res.req = req;
   let url;
@@ -1500,12 +1676,19 @@ const server = http.createServer(async (req, res) => {
   const p = url.pathname;
 
   if (p === '/healthz') return send(res, 200, 'ok', { 'Content-Type': 'text/plain' });
-  if (!AUTH_ON && !hostAllowed(req)) {
+  if (!SETUP && !AUTH_ON && !hostAllowed(req)) {
     const t = tDe(req);
     return send(res, 421, PUBLIC_URL ? t('erro.semAutenticacaoHost', { host: PUBLIC_URL.host }) : t('erro.semAutenticacaoLocal'), { 'Content-Type': 'text/plain; charset=utf-8' });
   }
 
   try {
+    // Sem conta: só o assistente. Com conta: o assistente não existe (404), nem depois de reiniciar
+    if (SETUP) return await handleSetup(req, res, url);
+    if (isSetupPath(p)) {
+      if (p.startsWith('/api/')) return sendJson(res, 404, { error: tDe(req)('erro.rotaInexistente') });
+      return send(res, 404, tDe(req)('erro.naoEncontrado'), { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+
     // API e MCP dos agentes: só com token de API. Não usam o cookie da sessão, por isso ficam fora da regra da origem
     // (um site alheio não consegue pôr o cabeçalho Authorization num pedido sem o servidor o autorizar por CORS).
     if (isAgentPath(p)) {
@@ -1573,7 +1756,6 @@ function startupWarnings() {
 }
 
 (async () => {
-  startupWarnings();
   await fs.mkdir(DATA_DIR, { recursive: true });
   // Os ficheiros internos de quando a app se chamava Folha (.folha-*) passam a .markton-*, antes de alguém os ler
   // (lib/migrar.js). Se isto falhar, o servidor não arranca: arrancar sem eles era arrancar sem a password mudada, o
@@ -1583,6 +1765,9 @@ function startupWarnings() {
   if (mig.ficaram.length) console.warn(`AVISO: ${mig.ficaram.join(', ')}: já existe o ficheiro .markton-* com o mesmo nome, e é esse que vale. O .folha-* ficou como estava; apaga-o depois de confirmares que está tudo bem.`);
   if (mig.maisRecentes.length) console.warn(`AVISO: ${mig.maisRecentes.join(', ')}: o .folha-* é mais recente do que o .markton-* (a Folha escreveu-o depois da mudança, por exemplo por ainda estar a correr). O que lá está não entra no Markton: para o usar, para o servidor e põe-no no lugar do .markton-* com o mesmo nome.`);
   await loadSecret();
+  // Sem conta (nem as variáveis nem o ficheiro da password) e sem ALLOW_NO_AUTH: o assistente do primeiro arranque
+  SETUP = !AUTH_ON && !ALLOW_NO_AUTH;
+  startupWarnings();
   // Uma nota cifrada a mudar de sítio quando o processo morreu: desfaz-se (e os temporários .cifra-* vão-se); uma união
   // de espaços com as notas já no sítio novo: acaba-se (lib/store.js, recover)
   // (se falhar, fica no log e o servidor arranca na mesma: nada aqui pode impedir o arranque)
@@ -1620,13 +1805,19 @@ function startupWarnings() {
   // (a porta que ficou aberta: com PORT=0 é o sistema que a escolhe, e os testes leem-na desta linha)
   server.listen(PORT, () => {
     console.log(`Markton a correr na porta ${server.address().port}, dados em ${DATA_DIR}${backup.enabled ? ' | backup git: ' + backup.status().repo : ''}`);
-    if (!AUTH_ON) console.warn(NO_AUTH_WARNING);
+    if (SETUP) {
+      setup.start();
+      setInterval(() => setup.tick(), 30 * 1000).unref();
+    } else if (!AUTH_ON) console.warn(NO_AUTH_WARNING);
   });
 })();
 
+// O caminho da nota de boas-vindas, se foi semeada por este processo (o assistente abre-a no fim)
+let welcomePath = null;
 async function createWelcome(w) {
   const welcome = await fs.readFile(path.join(__dirname, 'welcome', w.file), 'utf8').catch(() => '# ' + w.title + '\n');
   await store.create(w.title, welcome);
+  welcomePath = w.title;
 }
 // Sem WELCOME_LANG: a nota de boas-vindas sai no primeiro pedido com sessão, na língua de quem pede, se o caderno
 // ainda estiver vazio (os pedidos que chegam ao mesmo tempo esperam pela mesma)
