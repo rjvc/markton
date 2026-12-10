@@ -1179,7 +1179,7 @@
   "def.api-rest.chaves": "rest, http, endpoint, limite de pedidos",
   "def.seccao.dados": "Dados e backup",
   "def.backup-zip.label": "Backup de tudo (.zip)",
-  "def.backup-zip.desc": "Notas e pastas de todos os espaços, imagens e PDF, histórico, lixo, favoritos, ligações públicas e configuração. Nunca passwords, 2FA, passkeys, sessões nem tokens.",
+  "def.backup-zip.desc": "Notas e pastas de todos os espaços, imagens e PDF, histórico, lixo, favoritos, ligações públicas e configuração. Nunca as credenciais de acesso (password, 2FA, passkeys, tokens).",
   "def.backup-zip.chaves": "cópia de segurança, salvaguarda, exportar tudo, descarregar, download",
   "def.restaurar.label": "Repor backup (.zip)",
   "def.restaurar.desc": "Repõe um .zip de backup feito pelo Markton: notas, espaços, histórico, lixo, favoritos, ligações públicas e configuração. Primeiro vês um resumo.",

@@ -1179,7 +1179,7 @@
   "def.api-rest.chaves": "rest, http, endpoint, rate limit",
   "def.seccao.dados": "Data and backup",
   "def.backup-zip.label": "Back up everything (.zip)",
-  "def.backup-zip.desc": "Notes and folders of every space, images and PDFs, history, trash, favorites, public links and settings. Never passwords, 2FA, passkeys, sessions or tokens.",
+  "def.backup-zip.desc": "Notes and folders of every space, images and PDFs, history, trash, favorites, public links and settings. Never sign-in credentials (password, 2FA, passkeys, tokens).",
   "def.backup-zip.chaves": "backup, export all, download",
   "def.restaurar.label": "Restore backup (.zip)",
   "def.restaurar.desc": "Bring back a backup .zip made by Markton: notes, spaces, history, trash, favorites, public links and settings. You see a summary first.",
