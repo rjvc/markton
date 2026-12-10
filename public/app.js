@@ -5612,7 +5612,13 @@
   }
 
   async function dataContent() {
+    let st = null;
+    try { st = await api('GET', '/api/estatisticas'); } catch { /* sem ligação */ }
     return [
+      // A pasta de dados não está num volume persistente (lib/persistencia.js): perde-se no próximo deploy
+      st && st.dados && !st.dados.persistente ? el('div', { class: 'sec-row error', id: 'dadosAviso', role: 'alert' },
+        el('div', { class: 'row-text' }, el('strong', { text: t('dados.efemeroAviso') }),
+          el('a', { href: 'https://github.com/rjvc/markton#keep-the-data-on-a-volume', target: '_blank', rel: 'noopener noreferrer', text: t('dados.efemeroReadme') }))) : null,
       settingsSection(t('app.definicoes.copiaDeTudo'),
         secRow('backup-zip', {}, el('button', { class: 'btn', onclick: downloadBackup }, icon('i-download'), t('app.definicoes.descarregarZip'))),
         secRow('restaurar', {}, el('button', { class: 'btn', id: 'restoreBtn', onclick: () => $('#restoreInput').click() }, icon('i-upload'), t('app.definicoes.reporZip'))),
@@ -5623,13 +5629,11 @@
           el('div', { class: 'sec-btns' },
             el('button', { class: 'btn', onclick: () => $('#importInput').click() }, icon('i-upload'), t('app.definicoes.ficheiros')),
             el('button', { class: 'btn', onclick: () => $('#importDirInput').click() }, icon('i-folder'), t('app.definicoes.pasta'))))),
-      await serverSpaceSection()
+      serverSpaceSection(st)
     ];
   }
 
-  async function serverSpaceSection() {
-    let st = null;
-    try { st = await api('GET', '/api/estatisticas'); } catch { /* sem ligação */ }
+  function serverSpaceSection(st) {
     const tile = (label, value, detail) => el('div', { class: 'stat' }, el('span', { class: 'stat-value', text: value }), el('span', { class: 'stat-label', text: label }), detail ? el('span', { class: 'stat-detail', text: detail }) : null);
     return optSection('espaco',
       st ? el('div', { class: 'stats' },

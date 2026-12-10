@@ -131,7 +131,7 @@ test('variáveis: os nomes antigos continuam a valer, com um aviso; com os dois,
   const env = { TRASH_DAYS: '5', PORT: '1' };
   assert.deepEqual(aplicarNomesAntigos(env), []);
   assert.deepEqual(env, { TRASH_DAYS: '5', PORT: '1' });
-  // vazio conta como não definido (como `${X:-30}` no Compose): o docker-compose.coolify.yml passa os dois nomes, vazios
+  // vazio conta como não definido (como `${X:-30}` no Compose): o docker-compose.yaml (o do Coolify) passa os dois nomes, vazios
   // quando ninguém os definiu; um nome novo vazio não esconde o antigo, e os dois vazios dão o valor por omissão
   for (const [antigo, novo] of Object.entries(RENOMEADAS)) {
     const soAntigo = { [antigo]: '0', [novo]: '' };

@@ -38,8 +38,10 @@ async function comAssistente(base, sessao, label, { boasVindas }) {
     assert.equal(r.status, 200, `${label}: GET ${p}`);
     assert.match(r.data, /<script src="\/js\/configurar\.js\?v=/, `${label}: GET ${p}`);
   }
-  assert.equal((await sessao.get('/js/configurar.js')).status, 200, `${label}: GET /js/configurar.js`);
-  assert.deepEqual((await sessao.get('/api/configurar/estado')).data, { passo: 'seguranca', passMin: 12, boasVindas }, label);
+  for (const p of ['/js/configurar.js', '/js/configurar-dados.js']) assert.equal((await sessao.get(p)).status, 200, `${label}: GET ${p}`);
+  const estado = (await sessao.get('/api/configurar/estado')).data;
+  assert.deepEqual({ passo: estado.passo, passMin: estado.passMin, boasVindas: estado.boasVindas }, { passo: 'seguranca', passMin: 12, boasVindas }, label);
+  assert.equal(estado.dados.bloqueado, false, label);
   // o código e a conta já não se fazem
   assert.equal((await sessao.post('/api/configurar/codigo', { codigo: 'ABCD-EFGH-JKLM' })).status, 404, label);
   assert.equal((await sessao.post('/api/configurar/conta', { user: 'x', pass: 'y'.repeat(20) })).status, 404, label);
@@ -54,7 +56,7 @@ async function semAssistente(base, sessao, label, { sessaoValida = true } = {}) 
       assert.equal(r.status, 302, `${quem}: GET ${p}`);
       assert.equal(r.headers.get('location'), '/', `${quem}: GET ${p}`);
     }
-    assert.equal((await x.get('/js/configurar.js')).status, 404, `${quem}: GET /js/configurar.js`);
+    for (const p of ['/js/configurar.js', '/js/configurar-dados.js']) assert.equal((await x.get(p)).status, 404, `${quem}: GET ${p}`);
     for (const p of ['/api/configurar', '/api/configurar/estado', '/api/configurar/concluir', '/api/configurar/qualquer']) {
       assert.equal((await x.get(p)).status, 404, `${quem}: GET ${p}`);
     }
@@ -101,7 +103,9 @@ test('sem variáveis nem conta: modo de configuração; todas as páginas levam 
     assert.equal(r.data.configurar, '/configurar');
     assert.match(r.data.error, /ainda não está configurado/);
   }
-  assert.deepEqual((await c.get('/api/configurar/estado')).data, { passo: 'codigo', passMin: 12 });
+  const estado = (await c.get('/api/configurar/estado')).data;
+  assert.deepEqual({ ...estado, dados: undefined }, { passo: 'codigo', passMin: 12, dados: undefined });
+  assert.equal(estado.dados.bloqueado, false); // (o volume: test/integration/configurar-dados.test.js)
   // (de outro site não se tenta o código)
   const fora = await c.post('/api/configurar/codigo', { codigo: 'X' }, { headers: { Origin: 'https://mau.example' } });
   assert.equal(fora.status, 403);
