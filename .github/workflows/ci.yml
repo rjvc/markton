@@ -115,23 +115,23 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/configurar)" = "200"
           docker logs markton 2>&1 | grep -E 'Setup code / .*: [2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$'
           docker rm -f markton
-      # Both Compose files live in deploy/: the minimal one (published image) and the Coolify one (builds from the repository).
-      # The account is optional in both (without it, the setup wizard creates it)
+      # Two Compose files: deploy/docker-compose.yml, the minimal one (published image), and docker-compose.yaml at the
+      # root, the Coolify one (builds from the repository). The account is optional in both (without it, the setup
+      # wizard creates it)
       - name: Compose files are valid, with and without the account
         run: |
           AUTH_USER=ci AUTH_PASS=password-de-ci-longa docker compose -f deploy/docker-compose.yml config -q
-          AUTH_USER=ci docker compose --project-directory . -f deploy/docker-compose.coolify.yml config -q
-          for f in deploy/docker-compose.yml deploy/docker-compose.coolify.yml; do
-            env -u AUTH_USER -u AUTH_PASS docker compose --project-directory . -f "$f" config -q
-          done
-      # Like Coolify (Base Directory /, Docker Compose Location /deploy/docker-compose.coolify.yml): Compose runs at the
-      # repository root, not in deploy/, and the build context must be the root (".." would leave the repository)
+          AUTH_USER=ci docker compose config -q
+          env -u AUTH_USER -u AUTH_PASS docker compose -f deploy/docker-compose.yml config -q
+          env -u AUTH_USER -u AUTH_PASS docker compose config -q
+      # Like Coolify (Base Directory /, Docker Compose Location /docker-compose.yaml, what it detects in this
+      # repository): Compose runs at the repository root, and the build context must be the root
       - name: Coolify compose builds from the repository root
         run: |
           export AUTH_USER=ci
-          context="$(docker compose --project-directory . -f deploy/docker-compose.coolify.yml config --format json | jq -r '.services.markton.build.context')"
+          context="$(docker compose config --format json | jq -r '.services.markton.build.context')"
           if [ "$context" != "$PWD" ]; then echo "Build context $context is not the repository root $PWD"; exit 1; fi
-          docker compose --project-directory . -f deploy/docker-compose.coolify.yml build
+          docker compose build
       # The minimal Compose file, with the image just built in place of the published one
       - name: Start the minimal compose and check /healthz
         run: |
