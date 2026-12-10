@@ -294,3 +294,18 @@ test('«Juntar» não escreve através de uma pasta que é uma ligação simból
   assert.deepEqual(fs.readdirSync(fora), []);
   assert.ok(!fs.existsSync(path.join(s.dir, 'Outra.md')));
 });
+
+// A data de cada nota (o «updated» da app, Math.floor(mtimeMs)) volta ao milissegundo certo, para qualquer
+// milissegundo. Escrita em segundos com vírgula, uma data como 1796903760244 ficava às vezes 1796903760243
+// (o double fica um pouco abaixo e o sistema de ficheiros guarda frações de milissegundo): assim falhou o
+// restauro.spec.js:69 na CI, com duas notas um milissegundo mais antigas depois de «Substituir tudo».
+test('as datas das notas voltam ao milissegundo certo (frações de milissegundo do sistema de ficheiros)', async (t) => {
+  const s = setup(t);
+  const datas = {};
+  for (let i = 0; i < 300; i++) datas[`n${i}.md`] = 1796903760000 + i * 37 + (i % 10);
+  datas['exata.md'] = 1796903760244; // (a da falha da CI)
+  const sum = await s.prepare(createZip([manifest({ datas }), ...Object.keys(datas).map((n) => md(n))]));
+  await s.restore.apply(sum.id, 'substituir');
+  const errados = Object.entries(datas).filter(([n, ms]) => Math.floor(fs.statSync(path.join(s.dir, n)).mtimeMs) !== ms);
+  assert.deepEqual(errados.map(([n, ms]) => `${n}: ${ms} → ${Math.floor(fs.statSync(path.join(s.dir, n)).mtimeMs)}`), []);
+});
