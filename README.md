@@ -13,10 +13,10 @@ A self-hosted Markdown notes app: you write in the browser or on your phone, and
 
 Your notes are plain `.md` files in ordinary folders, which you can open with any text editor or with Obsidian. Markton runs in a single container, with no database and no production dependencies, can back your notes up to a git repository, and gives your AI agents an API and an MCP server. Encrypted notes are encrypted in your browser and are built to hold up against a server you don't trust.
 
-Markton is for one person: a single account, on as many devices as you like. [Install it with three commands](#quick-start-with-docker).
+Markton is for one person: a single account, on as many devices as you like. [Install it with one command](#install).
 
 - [Features](#features)
-- [Quick start with Docker](#quick-start-with-docker)
+- [Install](#install)
 - [Run from source](#run-from-source)
 - [Configuration](#configuration)
 - [Backups](#backups)
@@ -200,66 +200,57 @@ Then ask, in Claude Code, something like *"Read my note Website relaunch and add
 - **Appearance**: light, dark or automatic theme, an accent colour, text size and width. The interface is in English and European Portuguese (it follows the browser; change it in **Settings → Appearance → Language**).
 - **Keyboard first**: press `?` in the app for the full list of shortcuts.
 
-## Quick start with Docker
+## Install
+
+Pick one. Each keeps your notes in a volume (`markton_data`), and each ends in a short setup wizard in the browser. The wizard asks for a one-time **setup code** that the server prints in its log, then for your user name and password.
+
+### Docker
+
+```sh
+docker run -d --name markton -p 3000:3000 -v markton_data:/data ghcr.io/rjvc/markton:latest
+```
+
+Open <http://localhost:3000> and paste the code shown by `docker logs markton`.
+
+### Docker Compose
 
 ```sh
 curl -fsSL -O https://raw.githubusercontent.com/rjvc/markton/main/deploy/docker-compose.yml
 docker compose up -d
-docker compose logs markton   # the setup code
 ```
 
-Open <http://localhost:3000>. There is no account yet, so a setup wizard opens:
-
-1. Choose the language (English or Portuguese).
-2. Enter the **setup code** from the server log. It's printed on start, in three groups of four characters, and it's what stops anyone who reaches a freshly published server before you from taking it over. With Compose, `docker compose logs markton` shows it; in Coolify, the service's *Logs* tab. The code works once and for 1 hour; when it expires, or after too many wrong attempts, a new one is printed (restarting the server prints a new one too).
-3. Choose the user name and the password (12 or more characters).
-4. Optionally, turn on two-step verification (an authenticator app or a passkey), or skip it.
-5. Optionally, open **Settings → Data and backup** to set up the backup, or skip it.
-6. You're signed in: open the welcome note, created in the language you chose.
-
-Once the account exists, only the browser session that created it can finish the remaining steps (also after reloading the page or restarting the server). Finishing or skipping the last step completes the wizard for good: from then on `/configurar` takes you to the app and its API answers `404`, with or without a session, also after a restart (the state is kept in `.markton-assistente.json` in the data folder). An account set with `AUTH_USER` and `AUTH_PASS`, or created by the wizard of an earlier version, counts as completed. The account is kept in the data folder (`.markton-password.json`, with a scrypt hash of the password), so updating or re-creating the container keeps it.
-
-**Or define the account with variables**, with no wizard: set both `AUTH_USER` and `AUTH_PASS` (12 or more characters). With Compose, put them in a `.env` next to `docker-compose.yml`:
-
-```sh
-curl -fsSL -O https://raw.githubusercontent.com/rjvc/markton/main/deploy/docker-compose.yml -O https://raw.githubusercontent.com/rjvc/markton/main/.env.example
-cp .env.example .env    # then edit .env: set AUTH_USER and AUTH_PASS (12+ characters)
-docker compose up -d
-```
-
-With both set, the server works exactly as before the wizard existed. Setting only one of them is an error, and so is a password under 12 characters: the server refuses to start. Everything Markton stores lives in `/data`, which the Compose file keeps in the `markton_data` volume. `TZ` and `TRUST_PROXY` can also go in `.env`; for the other settings under [Configuration](#configuration), add them under `environment:` in `docker-compose.yml`.
-
-Without Compose (then `docker logs markton` for the setup code, or add `-e AUTH_USER=me -e AUTH_PASS='a-long-password'` to skip the wizard):
-
-```sh
-docker run -d --name markton --restart unless-stopped -p 3000:3000 \
-  -e TRUST_PROXY=false -v markton_data:/data ghcr.io/rjvc/markton:latest
-```
-
-The image is published for `linux/amd64` and `linux/arm64`, as `ghcr.io/rjvc/markton:latest` (the newest release) and `ghcr.io/rjvc/markton:vX.Y.Z`.
-
-Markton serves plain HTTP. To reach it from other machines, put an HTTPS reverse proxy in front (Caddy, nginx, Traefik), set `TRUST_PROXY=true` and publish the port only to the proxy (`127.0.0.1:3000:3000` in `docker-compose.yml`). Without a proxy keep `TRUST_PROXY=false`, or clients could fake their address in the `X-Forwarded-*` headers. Passkeys and the installable app need HTTPS (or `localhost`).
-
-To build the image yourself from a clone of this repository:
-
-```sh
-docker build -t markton .
-docker run -d --name markton -p 3000:3000 -v markton_data:/data markton
-curl http://localhost:3000/healthz   # ok
-```
+Open <http://localhost:3000> and paste the code shown by `docker compose logs markton`.
 
 ### Coolify
 
-1. In Coolify: your project, *+ New Resource*, *Public Repository* with `https://github.com/rjvc/markton` (or your fork), and keep what Coolify detects: the **Docker Compose** build pack with `docker-compose.yaml` from the repository root. That file keeps the notes in a persistent volume (`markton_data`, at `/data`) and gives the `markton` service a generated domain.
-2. *Deploy*, then open the domain. The setup wizard asks for the setup code, which is in the service's *Logs* tab.
+1. *+ New Resource* → *Public Repository* → `https://github.com/rjvc/markton`.
+2. *Deploy*.
+3. Open the domain Coolify generated, and paste the code from the service's *Logs* tab.
 
-The generated domain is on your server's wildcard domain, or on `sslip.io` when there is none, and it's plain `http`. For your own domain, set it on the `markton` service before deploying, for example `https://notes.example.com:3000` (the `:3000` names the internal port; it doesn't expose it).
+Coolify detects `docker-compose.yaml` at the root of the repository and picks the Docker Compose build pack, which keeps the notes in a persistent volume and gives the app a domain. Keep what it detects.
 
-The **Dockerfile** build pack also builds Markton, but then nothing keeps `/data`: each deploy starts a new container on an empty data folder (the previous one is left behind as an unnamed Docker volume). If you use it anyway, add a volume under *Persistent Storage* with the destination path `/data` before the first deploy.
+### The setup wizard
 
-Upgrading an install whose *Docker Compose Location* points at the Coolify file in `deploy/`: that file moved to the repository root, so change the location to `/docker-compose.yaml`. It's the same file with the same volume, so the data stays.
+The wizard is in the browser's language (Portuguese for any Portuguese, English otherwise). Until the account exists, the language can be changed at the bottom of the page, and the account is created in the language chosen there.
 
-To define the account with variables instead, set both `AUTH_USER` and `AUTH_PASS` in *Environment Variables* before deploying. Installs made before the wizard existed keep working unchanged: they have `AUTH_USER` set and the password Coolify generated then (`SERVICE_PASSWORD_MARKTON`), which is still used when `AUTH_USER` is set and `AUTH_PASS` is empty.
+If `/data` is not on a persistent volume, the wizard first explains how to fix that, and only goes on with an explicit choice (see [Keep the data on a volume](#keep-the-data-on-a-volume)). Then:
+
+1. Enter the **setup code** from the server log: `docker logs markton` with Docker, `docker compose logs markton` with Docker Compose, the service's *Logs* tab in Coolify. It's in three groups of four characters, and it's what stops anyone who reaches a freshly published server before you from taking it over. It works once and for 1 hour; when it expires, or after too many wrong attempts, a new one is printed (restarting the server prints a new one too).
+2. Choose the user name and the password (12 or more characters).
+3. Optionally, turn on two-step verification (an authenticator app or a passkey), or skip it.
+4. Optionally, set up the git backup, or skip it.
+5. You're signed in: open the welcome note, created in the wizard's language.
+
+Once the account exists, only the browser session that created it can finish steps 3 and 4 (also after reloading the page or restarting the server). Finishing or skipping step 4 completes the wizard for good: from then on `/configurar` takes you to the app and its API answers `404`, with or without a session, also after a restart (the state is kept in `.markton-assistente.json` in the data folder). An account set with `AUTH_USER` and `AUTH_PASS`, or created by the wizard of an earlier version, counts as completed. The account is kept in the data folder (`.markton-password.json`, with a scrypt hash of the password), so updating or re-creating the container keeps it. To define the account with variables instead, with no wizard, see [Configuration](#configuration).
+
+### More on installing
+
+- **HTTPS.** Markton serves plain HTTP. To reach it from other machines, put an HTTPS reverse proxy in front (Caddy, nginx, Traefik), set `TRUST_PROXY=true` and publish the port only to the proxy (`127.0.0.1:3000:3000`). Without a proxy keep `TRUST_PROXY` off (the default), or clients could fake their address in the `X-Forwarded-*` headers. Passkeys and the installable app need HTTPS (or `localhost`).
+- **Start with the machine.** Add `--restart unless-stopped` to `docker run` (the Compose file already has it).
+- **The image** is published for `linux/amd64` and `linux/arm64`, as `ghcr.io/rjvc/markton:latest` (the newest release) and `ghcr.io/rjvc/markton:vX.Y.Z`. To build it yourself from a clone: `docker build -t markton .`, then the `docker run` above with `markton` as the image.
+- **Settings for Compose.** `AUTH_USER`, `AUTH_PASS`, `TZ` and `TRUST_PROXY` can go in a `.env` next to `docker-compose.yml`; the other settings under [Configuration](#configuration) go under `environment:` in `docker-compose.yml`.
+- **Coolify, your own domain.** The generated domain is on your server's wildcard domain, or on `sslip.io` when there is none, and it's plain `http`. For your own domain, set it on the `markton` service, for example `https://notes.example.com:3000` (the `:3000` names the internal port; it doesn't expose it), and deploy again.
+- **Coolify, upgrading.** If your *Docker Compose Location* points at the Coolify file in `deploy/`, change it to `/docker-compose.yaml`: the file moved to the repository root. It's the same file with the same volume, so the data stays. Installs made before the wizard existed keep their account: they have `AUTH_USER` set and the password Coolify generated then (`SERVICE_PASSWORD_MARKTON`), which is still used when `AUTH_USER` is set and `AUTH_PASS` is empty.
 
 ### Keep the data on a volume
 
@@ -267,7 +258,7 @@ Everything Markton stores (the account, the notes, the settings) lives in `/data
 
 - **Docker**: `-v markton_data:/data` on `docker run`.
 - **Compose**: the `markton_data` volume, as in both Compose files of this repository.
-- **Coolify**: the Docker Compose build pack, which is what Coolify detects in this repository. With the Dockerfile build pack, add a volume under *Persistent Storage* with the destination path `/data`.
+- **Coolify**: the Docker Compose build pack, which is what Coolify detects in this repository. The Dockerfile build pack also builds Markton, but then nothing keeps `/data`: each deploy starts a new container on an empty data folder (the previous one is left behind as an unnamed Docker volume). If you use it anyway, add a volume under *Persistent Storage* with the destination path `/data` before the first deploy.
 
 Markton checks this on every start (on Linux, inside a container). It reads `/proc/self/mountinfo` and looks at the mount that holds `/data`. That mount counts as persistent if it's a named volume or a host folder. It doesn't count if nothing is mounted there (the container's own layer), or if it's an anonymous volume (what the Dockerfile's `VOLUME /data` gives when nothing is mounted, and a new container doesn't reuse it), a `tmpfs` or a Kubernetes `emptyDir`. With Docker itself in a container (Docker-in-Docker, sysbox), what counts is the volume of the inner Docker. The container is recognised by `/.dockerenv`, `/run/.containerenv`, `/proc/1/cgroup` or an `overlay` root. Outside a container, and on Windows or macOS, there's no check.
 
@@ -302,7 +293,7 @@ Markton is configured with environment variables (a `.env` file next to `server.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `AUTH_USER` | | The user name. Set it together with `AUTH_PASS` to define the account here; without both, the [setup wizard](#quick-start-with-docker) creates it on the first start |
+| `AUTH_USER` | | The user name. Set it together with `AUTH_PASS` to define the account here; without both, the [setup wizard](#the-setup-wizard) creates it on the first start |
 | `AUTH_PASS` | | The password, 12 or more characters. Changing the user or the password ends every session and revokes every API token |
 | `PORT` | `3000` | The port |
 | `DATA_DIR` | `/data` | Where the notes are stored |
@@ -329,6 +320,8 @@ Markton is configured with environment variables (a `.env` file next to `server.
 | `DISK_MIN_MB` | `256` | Below this much free disk space, agents can't write (`507`); the app still saves (`0` = no limit) |
 | `ALLOW_EPHEMERAL_DATA` | | `true` lets the setup wizard create the account even when `/data` is not on a persistent volume (for tests and CI). The log and the app still warn (see [Keep the data on a volume](#keep-the-data-on-a-volume)) |
 | `ALLOW_NO_AUTH` | | `true` starts without a password, **only** on a machine you trust with no outside access. The API and MCP are off, the log and the app warn, and the server only answers requests for `localhost` or `PUBLIC_URL` |
+
+**Define the account with variables** (advanced), with no wizard: set both `AUTH_USER` and `AUTH_PASS` (12 or more characters). With Docker, `-e AUTH_USER=me -e AUTH_PASS='a-long-password'`; with Compose, in a `.env` next to `docker-compose.yml` (copy [`.env.example`](.env.example)); in Coolify, under *Environment Variables*, before deploying. With both set, the server works exactly as before the wizard existed. Setting only one of them is an error, and so is a password under 12 characters: the server refuses to start.
 
 The password can also be changed in the app (**Settings → Account and security → Change password**): it is then stored as a scrypt hash in the data folder and wins over `AUTH_PASS`. Forgot it? Set `AUTH_USER` and a new `AUTH_PASS` on the server and restart: the password set in the app (or in the setup wizard) is forgotten, and the one in the environment works. To start over with the wizard instead, stop the server, delete `.markton-password.json` from the data folder and start it without `AUTH_USER` and `AUTH_PASS`: the notes stay, and the two-step verification, sessions and remembered devices of the old account are forgotten when the new account is created.
 

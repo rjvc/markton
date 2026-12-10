@@ -159,6 +159,7 @@ async function percorrer(page, server, { lingua, mudarPara, segundoFator, recarr
   }
 
   // 1. O código: diz onde o encontrar
+  await expect(page.locator('[data-passo="codigo"]')).toContainText('docker logs markton');
   await expect(page.locator('[data-passo="codigo"]')).toContainText('docker compose logs markton');
   await expect(page.locator('[data-passo="codigo"]')).toContainText('Coolify');
   await page.fill('#setupCode', 'ABCD-EFGH-JKLM');
