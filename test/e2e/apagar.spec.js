@@ -318,38 +318,44 @@ test('página Tarefas: as tarefas das notas apagadas saem logo e voltam com Anul
   await expect(mine(b)).toHaveCount(2, SOON);
 });
 
-test('uma leitura da lista pedida antes de apagar e respondida depois não volta a pôr a nota na lista', async ({ page, server }) => {
-  const p = `${P} corrida`;
-  made.add(p);
-  await loginOk(page, server);
-  await post(page, server, '/api/docs', { path: p, content: 'x' });
-  await page.reload();
-  await expect(rows(page, p)).toHaveCount(1);
-  // a próxima leitura da lista (a da sincronização) fica retida, com a resposta de antes de apagar
-  let release;
-  const hold = new Promise((r) => { release = r; });
-  let held = null;
-  let delivered;
-  const done = new Promise((r) => { delivered = r; });
-  await page.route('**/api/docs', async (route) => {
-    if (route.request().method() !== 'GET' || held) return route.continue();
-    held = true;
-    const res = await route.fetch();
-    const body = await res.body();
-    expect(JSON.parse(body.toString()).docs.some((d) => d.path === p)).toBe(true);
-    await hold;
-    await route.fulfill({ response: res, body });
-    delivered();
+// Sem service worker: a leitura da lista fica retida com page.route, que não vê os pedidos que passam por ele (o
+// Playwright avisa disto). Se o service worker acabar de instalar antes, toma conta da página e a leitura vai direta
+// ao servidor: o teste ficava à espera de um pedido que a rota nunca via.
+test.describe('lista retida antes de apagar', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('uma leitura da lista pedida antes de apagar e respondida depois não volta a pôr a nota na lista', async ({ page, server }) => {
+    const p = `${P} corrida`;
+    made.add(p);
+    await loginOk(page, server);
+    await post(page, server, '/api/docs', { path: p, content: 'x' });
+    await page.reload();
+    await expect(rows(page, p)).toHaveCount(1);
+    // a próxima leitura da lista (a da sincronização) fica retida, com a resposta de antes de apagar
+    let release;
+    const hold = new Promise((r) => { release = r; });
+    let held = null;
+    let delivered;
+    const done = new Promise((r) => { delivered = r; });
+    await page.route('**/api/docs', async (route) => {
+      if (route.request().method() !== 'GET' || held) return route.continue();
+      held = true;
+      const res = await route.fetch();
+      const body = await res.body();
+      expect(JSON.parse(body.toString()).docs.some((d) => d.path === p)).toBe(true);
+      await hold;
+      await route.fulfill({ response: res, body });
+      delivered();
+    });
+    const asked = page.waitForRequest((r) => r.url().endsWith('/api/docs') && r.method() === 'GET');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus'))); // sincroniza
+    await asked;
+    await WAYS['caixote (dois cliques)'].run(page, p);
+    await expect(toast(page)).toContainText(`"${p}" foi para o lixo.`);
+    await expect(rows(page, p)).toHaveCount(0, SOON);
+    // chega agora a resposta antiga
+    release();
+    await done;
+    await page.waitForTimeout(500);
+    await expect(rows(page, p)).toHaveCount(0);
   });
-  const asked = page.waitForRequest((r) => r.url().endsWith('/api/docs') && r.method() === 'GET');
-  await page.evaluate(() => window.dispatchEvent(new Event('focus'))); // sincroniza
-  await asked;
-  await WAYS['caixote (dois cliques)'].run(page, p);
-  await expect(toast(page)).toContainText(`"${p}" foi para o lixo.`);
-  await expect(rows(page, p)).toHaveCount(0, SOON);
-  // chega agora a resposta antiga
-  release();
-  await done;
-  await page.waitForTimeout(500);
-  await expect(rows(page, p)).toHaveCount(0);
 });

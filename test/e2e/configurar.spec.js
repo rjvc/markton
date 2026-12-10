@@ -1,14 +1,20 @@
 'use strict';
 // O assistente do primeiro arranque no browser: um servidor sem AUTH_USER nem AUTH_PASS, o código lido do registo do
-// servidor de teste, e os passos todos até à nota de boas-vindas, já com a sessão iniciada.
+// servidor de teste, e os passos todos até à nota de boas-vindas, já com a sessão iniciada. No fim, o assistente está
+// concluído: /configurar leva à app e a API dele dá 404.
 //
-// A língua é a do browser (o locale do contexto: pt-BR dá português, en-US inglês) e cada teste corre duas vezes:
+// A língua é a do browser (o locale do contexto: pt-BR dá português, en-US inglês) e cada teste corre em três browsers:
 // - num browser novo;
 // - num browser que já usou o Markton neste endereço, antes de a pasta de dados ficar vazia (foi o que o dono fez).
 //   O service worker dessa versão serve os ficheiros que guardou, e uma versão anterior ao assistente não tinha os
-//   textos dele: o assistente mostrava as chaves («configurar.passo», «configurar.rodape»).
-// Em cada passo, nenhum texto no ecrã pode ter a forma de uma chave, e nenhum pedido do assistente pode levar um 302
-// ou um 404 (só a entrada, / → /configurar).
+//   textos dele: o assistente mostrava as chaves («configurar.passo», «configurar.rodape»);
+// - atrás de um proxy ou CDN que guardou os textos (/i18n/*.js) de uma versão anterior, no endereço sem a versão. Foi
+//   o que aconteceu em markton.rint.pt: o Cloudflare guarda os .js e troca o no-cache do servidor por max-age=14400, e
+//   o passo do backup mostrava app.restauroGit.url, app.backupGit.testar, configurar.backupGuardar…
+// Em cada passo (o código, a conta, o segundo fator com a app autenticadora ou a passkey, o backup e o fim), nas duas
+// línguas, nenhum texto no ecrã pode ter a forma de uma chave, nenhum elemento da página (nem os escondidos) pode ter
+// ficado com a chave em vez do texto, e nenhum pedido do assistente pode levar um 302 ou um 404 (só a entrada,
+// / → /configurar).
 const base = require('@playwright/test');
 const { startServer, USER, PASS } = require('../helpers/server');
 const { startGitServer } = require('../helpers/git-http');
@@ -24,12 +30,14 @@ const TEXTOS = {
   'pt-PT': {
     passo: (n) => `Passo ${n} de 5`, nome: 'Português', codigo: 'Escreve o código de configuração', conta: 'Cria a tua conta',
     seguranca: 'Verificação em dois passos', backup: 'Backup (opcional)', fim: 'Tudo pronto', boasVindas: 'Bem-vindo',
-    errado: 'Código de configuração errado.', curta: 'pelo menos 12 caracteres', diferentes: 'não são iguais'
+    errado: 'Código de configuração errado.', curta: 'pelo menos 12 caracteres', diferentes: 'não são iguais',
+    totpOk: 'App autenticadora ativada.', passkeyOk: 'Passkey adicionada.', semUrl: 'Escreve o endereço do repositório.'
   },
   en: {
     passo: (n) => `Step ${n} of 5`, nome: 'English', codigo: 'Enter the setup code', conta: 'Create your account',
     seguranca: 'Two-step verification', backup: 'Backup (optional)', fim: 'All set', boasVindas: 'Welcome',
-    errado: 'Wrong setup code.', curta: 'at least 12 characters', diferentes: "don't match"
+    errado: 'Wrong setup code.', curta: 'at least 12 characters', diferentes: "don't match",
+    totpOk: 'Authenticator app turned on.', passkeyOk: 'Passkey added.', semUrl: 'Write the repository address.'
   }
 };
 
@@ -64,6 +72,20 @@ async function usadoAntes(context) {
   return startServer({ env: { ...SEM_CONTA, PORT: String(antigo.port) } });
 }
 
+// Um proxy ou CDN entre o browser e o servidor, que guardou os textos da versão anterior no endereço deles sem a versão
+// (/i18n/en.js): a de markton.rint.pt antes do #9 e do #10, sem as chaves que eles trouxeram (o restauro e o backup
+// git, e o botão do passo do backup). Como o Cloudflare, guarda pelo endereço completo: um endereço que ainda não viu
+// (/i18n/en.js?v=…) vai ao servidor.
+const DEPOIS_DO_8 = /^\s*"(app\.restauroGit\.|app\.backupGit\.|erro\.restauroGit\.|erro\.backupGit\.|configurar\.backupGuardar")/;
+async function atrasDeUmCdn(context) {
+  await context.route((u) => /^\/i18n\/(en|pt-PT)\.js$/.test(u.pathname) && !u.search, async (route) => {
+    const res = await route.fetch();
+    const antigo = (await res.text()).split('\n').filter((l) => !DEPOIS_DO_8.test(l)).join('\n');
+    await route.fulfill({ response: res, body: antigo, headers: { ...res.headers(), 'cache-control': 'max-age=14400' } });
+  });
+  return startServer({ env: SEM_CONTA });
+}
+
 // Os pedidos que a página fez enquanto esteve no assistente
 function registarPedidos(page) {
   const pedidos = [];
@@ -78,10 +100,23 @@ function registarPedidos(page) {
   };
 }
 
-// Nada no ecrã (nem no título da página) com a forma de uma chave por traduzir
+// Nada no ecrã (nem no título da página) com a forma de uma chave por traduzir; e nenhum elemento da página, mesmo
+// dos passos escondidos, com a chave no lugar do texto (data-i18n="chave" que ficou «chave»)
 async function semChaves(page, passo) {
   const linhas = [await page.title(), ...(await page.locator('body').innerText()).split('\n')].filter((l) => CHAVE.test(l));
   expect(linhas, `textos por traduzir no passo «${passo}»`).toEqual([]);
+  const porTraduzir = await page.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('*')) {
+      for (const a of el.attributes) {
+        if (!a.name.startsWith('data-i18n')) continue;
+        const alvo = a.name === 'data-i18n' ? el.textContent : el.getAttribute(a.name.slice('data-i18n-'.length));
+        if (alvo === a.value) out.push(`${el.id || el.tagName.toLowerCase()}: ${a.value}`);
+      }
+    }
+    return out;
+  });
+  expect(porTraduzir, `elementos com a chave em vez do texto no passo «${passo}»`).toEqual([]);
 }
 
 async function noPasso(page, tx, n, titulo) {
@@ -90,7 +125,19 @@ async function noPasso(page, tx, n, titulo) {
   await semChaves(page, titulo);
 }
 
-async function percorrer(page, server, { lingua, mudarPara, totpLigar }) {
+// Uma passkey num autenticador virtual do Chromium (com verificação do utilizador, sem pedir nada)
+async function autenticadorVirtual(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
+  });
+}
+
+// segundoFator: 'totp' (a app autenticadora, com os códigos de recuperação), 'passkey' ou nada (saltar).
+// recarregar: recarrega a página no passo do segundo fator (a conta já existe): o assistente continua nesse passo e pede
+// a password, que a página recarregada já não tem.
+async function percorrer(page, server, { lingua, mudarPara, segundoFator, recarregar }) {
   const pedidos = registarPedidos(page);
   // qualquer página leva ao assistente, já na língua do browser
   await page.goto(server.base + '/');
@@ -139,23 +186,43 @@ async function percorrer(page, server, { lingua, mudarPara, totpLigar }) {
   // 3. O segundo fator: opcional (a língua já não se muda: a conta existe)
   await noPasso(page, tx, 3, tx.seguranca);
   await expect(page.locator('#setupLang')).toBeHidden();
-  if (totpLigar) {
+  await expect(page.locator('#mfaPassField')).toBeHidden();
+  if (recarregar) {
+    // a conta existe e a sessão é a do assistente: recarregar volta a este passo, e pede a password
+    await page.reload();
+    await noPasso(page, tx, 3, tx.seguranca);
+    await expect(page.locator('#mfaPassField')).toBeVisible();
+    await page.fill('#mfaPass', 'uma-password-bem-longa');
+  }
+  if (segundoFator === 'totp') {
     await page.click('#useTotp');
     await expect(page.locator('#totpQr svg')).toBeVisible();
+    await expect(page.locator('#mfaPassField')).toBeHidden();
     await semChaves(page, 'app autenticadora');
     const secret = (await page.locator('#totpSecret').textContent()).replace(/\s/g, '');
     await page.fill('#totpCode', totp.totp(secret));
     await page.click('#totpSubmit');
+    await expect(page.locator('#mfaOk')).toHaveText(tx.totpOk);
     await expect(page.locator('#codesList')).not.toBeEmpty();
     await semChaves(page, 'códigos de recuperação');
+    await page.click('#mfaNext');
+  } else if (segundoFator === 'passkey') {
+    await autenticadorVirtual(page);
+    await page.click('#usePasskey');
+    await expect(page.locator('#mfaOk')).toHaveText(tx.passkeyOk);
+    await expect(page.locator('#codesList')).not.toBeEmpty();
+    await semChaves(page, 'passkey');
     await page.click('#mfaNext');
   } else {
     await page.click('#mfaSkip');
   }
-  // 4. O backup: o repositório git (opcional), aqui saltado
+  // 4. O backup: o repositório git (opcional); sem endereço, diz o que falta; aqui saltado
   await noPasso(page, tx, 4, tx.backup);
   await expect(page.locator('#backupUrl')).toBeVisible();
   await expect(page.locator('#backupToken')).toHaveAttribute('type', 'password');
+  await page.click('#backupTest');
+  await expect(page.locator('#backupError')).toHaveText(tx.semUrl);
+  await semChaves(page, 'backup sem endereço');
   await page.click('#backupSkip');
   // 5. Pronto
   await noPasso(page, tx, 5, tx.fim);
@@ -166,42 +233,60 @@ async function percorrer(page, server, { lingua, mudarPara, totpLigar }) {
   await page.click('#finish');
   await expect(page.locator('#docTitle')).toHaveValue(tx.boasVindas);
   await expect(page.locator('html')).toHaveAttribute('lang', mudarPara || lingua);
-  // o assistente deixou de existir
-  expect((await page.request.get(server.base + '/configurar')).status()).toBe(404);
+  await assistenteConcluido(page, server);
+}
+
+// O assistente acabou: /configurar leva à app (também nesta sessão, a que o fez), e a API dele dá 404
+async function assistenteConcluido(page, server) {
+  const r = await page.request.get(server.base + '/configurar', { maxRedirects: 0 });
+  expect(r.status()).toBe(302);
+  expect(r.headers().location).toBe('/');
+  await page.goto(server.base + '/configurar');
+  await expect(page).toHaveURL(server.base + '/');
+  await expect(page.locator('#docTitle, #startPage').first()).toBeVisible();
+  for (const p of ['/api/configurar/estado', '/api/configurar/concluir']) expect((await page.request.get(server.base + p)).status(), `GET ${p}`).toBe(404);
+  for (const p of ['/api/configurar/codigo', '/api/configurar/conta', '/api/configurar/concluir']) {
+    expect((await page.request.post(server.base + p, { headers: { Origin: server.base }, data: {} })).status(), `POST ${p}`).toBe(404);
+  }
+  expect((await page.request.get(server.base + '/api/session')).status()).toBe(200);
 }
 
 // Um servidor novo, sem conta, para cada teste (o assistente só se faz uma vez)
 const test = base.test.extend({
-  usado: [false, { option: true }],
-  server: async ({ context, usado }, use) => {
-    const srv = usado ? await usadoAntes(context) : await startServer({ env: SEM_CONTA });
+  onde: ['novo', { option: true }],
+  server: async ({ context, onde }, use) => {
+    const srv = onde === 'usado' ? await usadoAntes(context) : onde === 'cdn' ? await atrasDeUmCdn(context) : await startServer({ env: SEM_CONTA });
     await use({ ...srv, base: `http://localhost:${srv.port}` });
     await srv.stop();
   }
 });
 
-for (const usado of [false, true]) {
-  const onde = usado ? 'num browser que já usou o Markton neste endereço' : 'num browser novo';
+const ONDE = { novo: 'num browser novo', usado: 'num browser que já usou o Markton neste endereço', cdn: 'atrás de um CDN com os textos de uma versão anterior' };
+// Em cada browser, as duas línguas; o segundo fator varia, para cada língua passar pela app autenticadora, pela passkey
+// e por saltar
+const CASOS = {
+  novo: { pt: { segundoFator: 'passkey' }, en: { segundoFator: 'totp', recarregar: true } },
+  usado: { pt: { segundoFator: 'totp' }, en: { mudarPara: 'pt-PT' } },
+  cdn: { pt: {}, en: { segundoFator: 'passkey' } }
+};
 
-  test.describe(`browser em pt-BR, ${onde}`, () => {
+for (const onde of Object.keys(ONDE)) {
+  test.describe(`browser em pt-BR, ${ONDE[onde]}`, () => {
     // (sem o Accept-Language da configuração: vale o do browser, como para quem o abre)
-    test.use({ locale: 'pt-BR', extraHTTPHeaders: {}, usado });
+    test.use({ locale: 'pt-BR', extraHTTPHeaders: {}, onde });
 
-    test('português sozinho; os erros do código e da conta; saltar o 2FA e o backup; a nota de boas-vindas', async ({ page, server }) => {
-      await percorrer(page, server, { lingua: 'pt-PT' });
+    test(`português: os erros do código e da conta; ${CASOS[onde].pt.segundoFator || 'saltar o segundo fator'}; o backup; a nota de boas-vindas; depois, sem assistente`, async ({ page, server }) => {
+      await percorrer(page, server, { lingua: 'pt-PT', ...CASOS[onde].pt });
     });
   });
 
-  test.describe(`browser em en-US, ${onde}`, () => {
-    test.use({ locale: 'en-US', extraHTTPHeaders: {}, usado });
+  test.describe(`browser em en-US, ${ONDE[onde]}`, () => {
+    test.use({ locale: 'en-US', extraHTTPHeaders: {}, onde });
 
-    if (usado) {
-      test('inglês sozinho; mudar para português no rodapé: a conta nasce em português', async ({ page, server }) => {
-        await percorrer(page, server, { lingua: 'en', mudarPara: 'pt-PT' });
-      });
-    } else {
-      test('inglês sozinho, com a app autenticadora: os códigos de recuperação, e depois o login pede o código', async ({ page, server }) => {
-        await percorrer(page, server, { lingua: 'en', totpLigar: true });
+    const caso = CASOS[onde].en;
+    test(`inglês: ${caso.mudarPara ? 'mudar para português no rodapé, e a conta nasce em português' : caso.segundoFator}${caso.recarregar ? ', recarregando a página a meio' : ''}; depois, sem assistente`, async ({ page, server }) => {
+      await percorrer(page, server, { lingua: 'en', ...caso });
+      if (caso.segundoFator === 'totp') {
         const sec = await (await page.request.get(server.base + '/api/seguranca')).json();
         expect(sec.totp).toBe(true);
         expect(sec.recoveryLeft).toBe(10);
@@ -209,8 +294,12 @@ for (const usado of [false, true]) {
         await page.request.post(server.base + '/api/logout', { headers: { Origin: server.base } });
         const login = await (await page.request.post(server.base + '/api/login', { headers: { Origin: server.base }, data: { user: 'dono', pass: 'uma-password-bem-longa' } })).json();
         expect(login.mfa).toBe(true);
-      });
-    }
+      }
+      if (caso.segundoFator === 'passkey') {
+        const sec = await (await page.request.get(server.base + '/api/seguranca')).json();
+        expect(sec.passkeys.length).toBe(1);
+      }
+    });
   });
 }
 

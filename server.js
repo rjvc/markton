@@ -24,7 +24,7 @@ const { migrarDados } = require('./lib/migrar');
 const { createRoutes } = require('./lib/api-rotas');
 const { buildOpenapi } = require('./lib/openapi');
 const { aplicarNomesAntigos } = require('./lib/ambiente');
-const { createSetup } = require('./lib/configurar');
+const { createSetup, createWizardState } = require('./lib/configurar');
 const I18N = require('./public/js/i18n.js');
 const { httpError, mensagem } = require('./lib/erro');
 
@@ -325,9 +325,9 @@ function readSigned(token, maxLen = 1024) {
   try { return JSON.parse(Buffer.from(body, 'base64url').toString('utf8')); } catch { return null; }
 }
 
-function createToken(user) {
+function createToken(user, jti = crypto.randomBytes(16).toString('base64url')) {
   const now = Date.now();
-  const payload = { u: user, iat: now, exp: now + SESSION_TTL, jti: crypto.randomBytes(16).toString('base64url'), pv: PASS_VERSION };
+  const payload = { u: user, iat: now, exp: now + SESSION_TTL, jti, pv: PASS_VERSION };
   return { token: signPayload(payload), payload };
 }
 
@@ -390,8 +390,9 @@ function readDevice(req) {
 }
 
 // remember: true cria/renova o dispositivo lembrado; false esquece-o; undefined deixa como está
-async function startSession(req, res, via, { remember } = {}) {
-  const { token, payload } = createToken(AUTH_USER);
+// jti: o identificador da sessão, quando quem chama precisa de o saber (o assistente; por omissão, um aleatório)
+async function startSession(req, res, via, { remember, jti } = {}) {
+  const { token, payload } = createToken(AUTH_USER, jti);
   const ua = String(req.headers['user-agent'] || '').slice(0, 200);
   await security.sessionAdd(payload.jti, { exp: payload.exp, ua, ip: clientIp(req), via });
   const cookies = sessionCookie(req, token, Math.floor(SESSION_TTL / 1000));
@@ -1203,6 +1204,13 @@ function manifestoEm(txt, lingua) {
   return JSON.stringify(m, null, 2) + '\n';
 }
 
+// Os scripts e as folhas de estilo que as páginas carregam levam a versão dos ficheiros (?v=…, a do service worker):
+// cada deploy muda-lhes o endereço. Sem isto, um proxy ou CDN à frente do servidor servia os de antes do deploy, ao
+// lado da página nova: o Cloudflare à frente de markton.rint.pt guarda os .js e troca o no-cache daqui por
+// max-age=14400 (4 horas no browser). Os textos (/i18n/*.js) eram de antes do #9 e do #10, e o passo do backup do
+// assistente mostrava as chaves (app.restauroGit.url, configurar.backupGuardar…).
+const comVersao = (html) => html.replace(/(<(?:script|link)\b[^>]*?\s(?:src|href))="(\/(?!\/)[^"?#]+\.(?:js|css))"/g, (m, a, u) => `${a}="${u}?v=${SW_VERSION}"`);
+
 async function serveStatic(req, res, url, extraHeaders = {}) {
   let rel = staticPath(url.pathname);
   if (!rel) return send(res, 400, tDe(req)('erro.pedidoInvalidoCurto'));
@@ -1231,7 +1239,7 @@ async function serveStatic(req, res, url, extraHeaders = {}) {
   // (e o manifesto da app instalada, que o browser pede sem cookies: aí vale o Accept-Language)
   const lingua = ext === '.html' || ext === '.webmanifest' ? I18N.doPedido(req.headers) : null;
   if (lingua) Object.assign(headers, { 'Content-Language': lingua, Vary: 'Accept-Language, Cookie' });
-  const localizar = (txt) => (ext === '.html' ? I18N.localizar(txt, lingua) : manifestoEm(txt, lingua));
+  const localizar = (txt) => (ext === '.html' ? comVersao(I18N.localizar(txt, lingua)) : manifestoEm(txt, lingua));
   const read = async () => (lingua ? Buffer.from(localizar(await fs.readFile(file, 'utf8'))) : fs.readFile(file));
   const accept = String(req.headers['accept-encoding'] || '');
   const enc = !COMPRESSIBLE.has(ext) || st.size < 1024 ? null : /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : null;
@@ -1269,6 +1277,7 @@ async function appVersion(swVersion) {
 
 // Versão do service worker: hash do conteúdo de public/, muda a cada deploy com alterações
 let SW_SOURCE = '';
+let SW_VERSION = '';
 let APP_VERSION = '';
 const STARTED = Date.now();
 async function buildServiceWorker() {
@@ -1283,6 +1292,7 @@ async function buildServiceWorker() {
   }
   await walk(PUBLIC_DIR);
   const version = hash.digest('hex').slice(0, 12);
+  SW_VERSION = version;
   SW_SOURCE = (await fs.readFile(path.join(PUBLIC_DIR, 'sw.js'), 'utf8')).replace('__VERSION__', version);
   return version;
 }
@@ -1660,6 +1670,41 @@ async function handleSetup(req, res, url) {
   return send(res, 302, '', { Location: '/configurar', 'Cache-Control': 'no-store' });
 }
 
+// Com conta: o assistente só continua para a sessão que a criou nele (os passos do segundo fator e do backup, também
+// depois de recarregar a página ou de reiniciar o servidor), até ela fazer ou saltar o último passo
+// (/api/configurar/concluir) ou a sessão acabar. Para tudo o resto acabou: /configurar leva à app e a API dele dá 404,
+// com ou sem sessão. É o caso de uma conta do ambiente (AUTH_USER e AUTH_PASS) e de uma conta criada no assistente
+// antes de o .markton-assistente.json existir (sem ele, não há sessão do assistente: está concluído).
+const wizard = createWizardState(path.join(DATA_DIR, '.markton-assistente.json'));
+const wizardOpen = (session) => Boolean(AUTH_ON && !ENV_AUTH && STORED_PASS && session && wizard.aberto(session.jti));
+
+async function handleSetupDone(req, res, url) {
+  const p = url.pathname;
+  const t = tDe(req);
+  const mutating = req.method !== 'GET' && req.method !== 'HEAD';
+  const api = p === '/api/configurar' || p.startsWith('/api/configurar/');
+  const rel = staticPath(p);
+  if (!wizardOpen(getSession(req))) {
+    if (api) return sendJson(res, 404, { error: t('erro.rotaInexistente') });
+    if (mutating || rel === '/js/configurar.js') return send(res, 404, t('erro.naoEncontrado'), { 'Content-Type': 'text/plain; charset=utf-8' });
+    return send(res, 302, '', { Location: '/', 'Cache-Control': 'no-store' });
+  }
+  if (mutating && !sameOrigin(req)) return sendJson(res, 403, { error: t('erro.origemNaoPermitida') });
+  if (p === '/api/configurar/estado') {
+    allow(req, 'GET');
+    return sendJson(res, 200, { passo: 'seguranca', passMin: PASS_MIN, boasVindas: welcomePath });
+  }
+  if (p === '/api/configurar/concluir') {
+    allow(req, 'POST');
+    await wizard.concluir();
+    console.log('Configuração: o assistente foi concluído. /configurar passa a levar à app.');
+    return sendJson(res, 200, { ok: true });
+  }
+  if (api) return sendJson(res, 404, { error: t('erro.rotaInexistente') });
+  if (mutating) return send(res, 405, t('erro.metodoNaoPermitidoCurto'));
+  return serveStatic(req, res, new URL(rel === '/js/configurar.js' ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
+}
+
 // Passo do código: troca-o por um bilhete, num cookie HttpOnly deste browser (o código deixa de servir)
 async function handleSetupCode(req, res) {
   const ip = clientIp(req);
@@ -1739,8 +1784,12 @@ async function handleSetupAccount(req, res) {
   // (uma pasta de dados com o segundo fator, sessões ou dispositivos de uma conta que já não existe: são esquecidos)
   if (await security.reset()) console.warn('Configuração: a pasta de dados tinha segundo fator, sessões ou dispositivos lembrados de uma conta anterior: foram esquecidos.');
   await tokens.prune(PASS_VERSION);
-  console.log('Configuração: conta criada no browser. O assistente deixou de existir.');
-  const out = await startSession(req, res, 'password');
+  console.log('Configuração: conta criada no browser. O assistente continua só nesta sessão, até ao último passo.');
+  const jti = crypto.randomBytes(16).toString('base64url');
+  const out = await startSession(req, res, 'password', { jti });
+  // (os passos que faltam, o segundo fator e o backup, são desta sessão; sem a marca, recarregar a página já não os
+  // mostra, mas a conta existe e o resto faz-se nas Definições)
+  try { await wizard.abrir(jti); } catch (e) { console.error('Configuração: não foi possível gravar o estado do assistente:', e && e.message); }
   res.setHeader('Set-Cookie', [...[].concat(res.getHeader('Set-Cookie') || []), makeCookie(req, setupCookieName(req), '', 0)]);
   // A nota de boas-vindas (caderno vazio), já na língua escolhida no assistente: o último passo abre-a
   if (welcomePending || welcomeSeeding) await seedWelcome(req);
@@ -1760,12 +1809,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    // Sem conta: só o assistente. Com conta: o assistente não existe (404), nem depois de reiniciar
+    // Sem conta: só o assistente. Com conta: o resto do assistente na sessão que a criou e, concluído, /configurar
+    // leva à app e a API dele dá 404, também depois de reiniciar (handleSetupDone)
     if (SETUP) return await handleSetup(req, res, url);
-    if (isSetupPath(p)) {
-      if (p.startsWith('/api/')) return sendJson(res, 404, { error: tDe(req)('erro.rotaInexistente') });
-      return send(res, 404, tDe(req)('erro.naoEncontrado'), { 'Content-Type': 'text/plain; charset=utf-8' });
-    }
+    if (isSetupPath(p)) return await handleSetupDone(req, res, url);
 
     // API e MCP dos agentes: só com token de API. Não usam o cookie da sessão, por isso ficam fora da regra da origem
     // (um site alheio não consegue pôr o cabeçalho Authorization num pedido sem o servidor o autorizar por CORS).
@@ -1868,6 +1915,8 @@ function startupWarnings() {
   } catch (e) {
     console.error('ERRO: backup: não foi possível ver se ficou uma reposição a meio (o servidor arranca na mesma):', e && e.stack ? e.stack : e);
   }
+  // O assistente que ficou a meio depois de criar a conta (só vale para a sessão que a criou; ver handleSetupDone)
+  await wizard.load();
   applyImagePolicy(await store.getConfig());
   const swVersion = await buildServiceWorker();
   APP_VERSION = await appVersion(swVersion);

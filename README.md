@@ -217,7 +217,7 @@ Open <http://localhost:3000>. There is no account yet, so a setup wizard opens:
 5. Optionally, open **Settings → Data and backup** to set up the backup, or skip it.
 6. You're signed in: open the welcome note, created in the language you chose.
 
-Once the account exists, the wizard is gone for good (its pages answer `404`, also after a restart). The account is kept in the data folder (`.markton-password.json`, with a scrypt hash of the password), so updating or re-creating the container keeps it.
+Once the account exists, only the browser session that created it can finish the remaining steps (also after reloading the page or restarting the server). Finishing or skipping the last step completes the wizard for good: from then on `/configurar` takes you to the app and its API answers `404`, with or without a session, also after a restart (the state is kept in `.markton-assistente.json` in the data folder). An account set with `AUTH_USER` and `AUTH_PASS`, or created by the wizard of an earlier version, counts as completed. The account is kept in the data folder (`.markton-password.json`, with a scrypt hash of the password), so updating or re-creating the container keeps it.
 
 **Or define the account with variables**, with no wizard: set both `AUTH_USER` and `AUTH_PASS` (12 or more characters). With Compose, put them in a `.env` next to `docker-compose.yml`:
 
