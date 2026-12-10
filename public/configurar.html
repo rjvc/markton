@@ -36,14 +36,9 @@
       <p class="setup-step" id="setupStep" aria-live="polite"></p>
       <h1 id="setupTitle"></h1>
 
-      <!-- 1. A língua -->
-      <div class="setup-pane" data-passo="lingua" hidden>
-        <p class="login-sub" data-i18n="configurar.linguaTexto"></p>
-        <div class="setup-choices" id="langChoices"></div>
-      </div>
-
-      <!-- 2. O código dos registos -->
+      <!-- 1. O código dos registos (a língua é a do browser; muda-se no rodapé) -->
       <form class="setup-pane" data-passo="codigo" id="codeForm" novalidate hidden>
+        <p class="login-sub" data-i18n="configurar.intro"></p>
         <p class="login-sub" data-i18n="configurar.codigoTexto"></p>
         <div class="mfa-head"><svg><use href="#i-terminal"/></svg><div><strong data-i18n="configurar.codigoOnde"></strong>
           <span><span data-i18n="configurar.codigoDocker"></span> <code>docker compose logs markton</code></span>
@@ -57,7 +52,7 @@
         <button class="btn primary login-submit" id="codeSubmit" type="submit"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="configurar.continuar"></span></button>
       </form>
 
-      <!-- 3. O utilizador e a password -->
+      <!-- 2. O utilizador e a password -->
       <form class="setup-pane" data-passo="conta" id="accountForm" novalidate hidden>
         <p class="login-sub" data-i18n="configurar.contaTexto"></p>
         <div class="field">
@@ -76,7 +71,7 @@
         <button class="btn primary login-submit" id="accountSubmit" type="submit"><span class="spinner" aria-hidden="true"></span><span class="label" data-i18n="configurar.criar"></span></button>
       </form>
 
-      <!-- 4. O segundo fator (opcional) -->
+      <!-- 3. O segundo fator (opcional) -->
       <div class="setup-pane" data-passo="seguranca" hidden>
         <p class="login-sub" data-i18n="configurar.segurancaTexto"></p>
         <div class="setup-choices" id="mfaChoices">
@@ -105,24 +100,26 @@
         <div class="mfa-links"><span></span><button type="button" class="link-btn" id="mfaSkip" data-i18n="configurar.saltar"></button></div>
       </div>
 
-      <!-- 5. O backup (opcional) -->
+      <!-- 4. O backup (opcional) -->
       <div class="setup-pane" data-passo="backup" hidden>
         <p class="login-sub" data-i18n="configurar.backupTexto"></p>
         <a class="btn login-submit" id="backupLink" href="/#/definicoes/dados"><svg><use href="#i-archive"/></svg><span class="label" data-i18n="configurar.backupAbrir"></span></a>
         <div class="mfa-links"><span></span><button type="button" class="link-btn" id="backupSkip" data-i18n="configurar.saltar"></button></div>
       </div>
 
-      <!-- 6. Pronto -->
+      <!-- 5. Pronto -->
       <div class="setup-pane" data-passo="fim" hidden>
         <p class="login-sub" data-i18n="configurar.fimTexto"></p>
         <a class="btn primary login-submit" id="finish" href="/"><span class="label" data-i18n="configurar.fimAbrir"></span></a>
       </div>
 
       <p class="login-foot"><svg><use href="#i-lock"/></svg><span data-i18n="configurar.rodape"></span></p>
+      <!-- A língua (só até a conta existir: mudar recarrega a página) -->
+      <div class="setup-lang" id="setupLang" role="group" data-i18n-aria-label="configurar.lingua"></div>
     </section>
   </main>
 
   <script src="/vendor/qrcode.min.js"></script>
-  <script src="/configurar.js"></script>
+  <script src="/js/configurar.js"></script>
 </body>
 </html>

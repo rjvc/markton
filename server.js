@@ -1547,7 +1547,15 @@ function printSetupCode(code, motivo) {
   console.log(lines.join('\n'));
 }
 const setup = createSetup({ log: printSetupCode });
-const SETUP_PATHS = new Set(['/configurar', '/configurar.html', '/configurar.js']);
+// O script do assistente fica em /js/configurar.js: no #6 era /configurar.js, e um service worker de uma instalação
+// anterior pode ter guardado essa versão em cache (ver o início de public/js/configurar.js)
+const SETUP_PATHS = new Set(['/configurar', '/configurar.html', '/js/configurar.js']);
+// Os ficheiros que o assistente carrega (configurar.html e o que o style.css pede): em modo de configuração só se
+// servem estes. Tudo o resto (a app, o login, as partilhas, o service worker) leva ao assistente. O /sw.js fica de fora
+// de propósito: um service worker instalado agora tomaria conta da página do assistente.
+const SETUP_ASSETS = new Set(['/theme.js', '/style.css', '/js/i18n.js', '/i18n/en.js', '/i18n/pt-PT.js', '/vendor/qrcode.min.js',
+  '/icon.svg', '/favicon.ico', '/manifest.webmanifest']);
+const isSetupAsset = (rel) => Boolean(rel) && (SETUP_ASSETS.has(rel) || rel.startsWith('/vendor/fonts/') || rel.startsWith('/icons/'));
 const isSetupPath = (pathname) => pathname === '/api/configurar' || pathname.startsWith('/api/configurar/') || SETUP_PATHS.has(staticPath(pathname));
 const setupCookieName = (req) => (isHttps(req) ? '__Host-' : '') + 'markton_configurar';
 const SETUP_ERRORS = { errado: 'erro.configurarErrado', expirado: 'erro.configurarExpirado', usado: 'erro.configurarUsado', esgotado: 'erro.configurarEsgotado' };
@@ -1570,15 +1578,15 @@ async function handleSetup(req, res, url) {
   const rel = staticPath(p);
   if (SETUP_PATHS.has(rel)) {
     if (mutating) return send(res, 405, t('erro.metodoNaoPermitidoCurto'));
-    return serveStatic(req, res, new URL(rel === '/configurar.js' ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
+    return serveStatic(req, res, new URL(rel === '/js/configurar.js' ? rel : '/configurar.html', 'http://localhost'), { 'Cache-Control': 'no-store' });
   }
   // A API (a da app, a dos agentes e o MCP) ainda não existe: 503, com o sítio do assistente
   if (p.startsWith('/api/') || isAgentPath(p) || mutating) {
     res.setHeader('Retry-After', '60');
     return sendJson(res, 503, { error: t('erro.porConfigurar'), configurar: '/configurar' });
   }
-  if (isPublicAsset(p) && !['/login', '/login.html'].includes(rel)) return serveStatic(req, res, url);
-  // Qualquer outra página (a app, o login) leva ao assistente
+  if (isSetupAsset(rel)) return serveStatic(req, res, url);
+  // Qualquer outra página ou ficheiro (a app, o login) leva ao assistente
   return send(res, 302, '', { Location: '/configurar', 'Cache-Control': 'no-store' });
 }
 
