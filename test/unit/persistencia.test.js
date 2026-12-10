@@ -52,6 +52,15 @@ test('volume anónimo (o VOLUME /data do Dockerfile, sem volume nem Storage): n�
   assert.equal(contentor([...BASE, podman], { dockerenv: false, cgroup: '0::/\n' }).motivo, 'anonimo');
 });
 
+test('Docker dentro de um contentor (o Coolify em Docker-in-Docker): conta o volume de dentro, o último da origem', () => {
+  // A linha que o Coolify v4.7.10 deu, num Docker-in-Docker com a pasta do Docker de dentro num volume anónimo do de fora
+  const coolify = '2082 2073 8:64 /data/docker/volumes/a44503bb35c49288fa97ffb49ca5aaf8f7df505a47ccc666b5c42cb6ea9e1160/_data/volumes/zlcrletgplmgfxuzbypquktd_markton-data/_data /data rw,relatime master:304 - ext4 /dev/sde rw';
+  assert.deepEqual(contentor([...BASE, coolify]), { verificado: true, persistente: true, motivo: 'volume', ponto: '/data' });
+  // (ao contrário: um volume anónimo dentro de um Docker cuja pasta está num volume com nome)
+  const dentro = '2082 2073 8:64 /var/lib/docker/volumes/dind_data/_data/volumes/' + 'b'.repeat(64) + '/_data /data rw - ext4 /dev/sde rw';
+  assert.equal(contentor([...BASE, dentro]).motivo, 'anonimo');
+});
+
 test('tmpfs e emptyDir do Kubernetes: não persistentes', () => {
   assert.equal(contentor([...BASE, TMPFS]).motivo, 'tmpfs');
   const emptyDir = '900 800 253:0 /var/lib/kubelet/pods/9f1c/volumes/kubernetes.io~empty-dir/dados /data rw - ext4 /dev/vda1 rw';
