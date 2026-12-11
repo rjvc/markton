@@ -5078,29 +5078,97 @@
     const p = state.path;
     const listBox = el('div', { class: 'share-list' });
     const linkOf = (id) => location.origin + '/p/' + id;
+    // As notas embutidas (![[Nota]], também as de dentro delas) que uma ligação pode incluir: { notas: [{ path, name }],
+    // excluidas }. Incluir é tudo ou nada; as cifradas e as que não existem (apagadas, no lixo) nunca vão: só se diz
+    // quantas são. O servidor grava na ligação a lista das que aqui se mostraram (nunca outras).
+    let embeds = { notas: [], excluidas: 0 };
+    const hasEmbeds = () => embeds.notas.length > 0 || embeds.excluidas > 0;
+    const names = (list) => el('ul', { class: 'share-embed-names' }, ...list.map((n) => el('li', { text: n.name, title: n.name })));
+    const excludedNote = () => (embeds.excluidas ? el('p', { class: 'share-embed-note', text: t('app.partilha.embutidasExcluidas', { n: embeds.excluidas }) }) : null);
+    const check = (id, checked, onchange) => {
+      const cb = el('input', { type: 'checkbox', id, checked: checked || null, onchange });
+      return [cb, el('label', { class: 'share-check', for: id }, cb, el('span', { text: t('app.partilha.incluirEmbutidas') }))];
+    };
+    async function setEmbeds(l, list, msg) {
+      try {
+        await api('PUT', '/api/partilhas/' + l.id, { embutidas: list });
+        toast(msg);
+      } catch (e) { toast(e.message, 'error'); }
+      refresh();
+    }
+    // O que uma ligação já criada inclui: a opção (liga e desliga com a mesma ligação), as notas embutidas que aparecem,
+    // e as embutidas novas (de depois de a ligação ter sido criada), que só aparecem se forem incluídas
+    function linkEmbeds(l) {
+      const on = Array.isArray(l.embutidas);
+      if (!on && !embeds.notas.length) return null;
+      const approved = new Set(on ? l.embutidas : []);
+      const shown = embeds.notas.filter((n) => approved.has(n.path));
+      const fresh = embeds.notas.filter((n) => !approved.has(n.path));
+      const box = el('div', { class: 'share-embeds' });
+      // Ligar mostra primeiro os nomes, e só o botão os torna visíveis; desligar é logo
+      const [cb, label] = check('shareEmb-' + l.id, on, () => {
+        if (on) { setEmbeds(l, null, t('app.partilha.embutidasDesligadas')); return; }
+        box.replaceChildren(label, ...(cb.checked ? [
+          el('p', { class: 'share-embed-note', text: t('app.partilha.embutidasVisiveis', { n: embeds.notas.length }) }), names(embeds.notas),
+          el('button', { class: 'btn', onclick: () => setEmbeds(l, embeds.notas.map((n) => n.path), t('app.partilha.embutidasLigadas')) }, t('app.partilha.incluirEstas', { n: embeds.notas.length })),
+          excludedNote()
+        ].filter(Boolean) : []));
+      });
+      box.append(label);
+      if (!on) return box;
+      box.append(shown.length
+        ? el('div', {}, el('p', { class: 'share-embed-note', text: t('app.partilha.embutidasIncluidas', { n: shown.length }) }), names(shown))
+        : el('p', { class: 'share-embed-note', text: t('app.partilha.nenhumaEmbutidaVisivel') }));
+      if (fresh.length) {
+        box.append(el('div', { class: 'share-embed-new', role: 'status' },
+          el('p', { text: t('app.partilha.embutidasNovas', { n: fresh.length }) }), names(fresh),
+          el('button', { class: 'btn', onclick: () => setEmbeds(l, [...l.embutidas, ...fresh.map((n) => n.path)], t('app.partilha.embutidasJuntadas', { n: fresh.length })) }, t('app.partilha.incluirNovas', { n: fresh.length }))));
+      }
+      const ex = excludedNote();
+      if (ex) box.append(ex);
+      return box;
+    }
     async function refresh() {
       let links = [];
-      try { links = await api('GET', docUrl(p) + '/partilhas'); } catch (e) { listBox.replaceChildren(el('p', { class: 'doc-empty', text: e.message })); return; }
+      try {
+        [links, embeds] = await Promise.all([api('GET', docUrl(p) + '/partilhas'), api('GET', docUrl(p) + '/embutidas')]);
+      } catch (e) { listBox.replaceChildren(el('p', { class: 'doc-empty', text: e.message })); return; }
+      renderCreateEmbeds();
       if (!links.length) { listBox.replaceChildren(el('p', { class: 'doc-empty', text: t('app.partilha.nenhuma') })); return; }
       listBox.replaceChildren(...links.sort((a, b) => b.created - a.created).map((l) => {
         const input = el('input', { class: 'share-url', readonly: true, value: linkOf(l.id), 'aria-label': t('app.partilha.ligacaoPublica'), onfocus: (e) => e.target.select() });
-        return el('div', { class: 'share-item' },
+        return el('div', { class: 'share-item', 'data-id': l.id },
           input,
           el('div', { class: 'share-meta' },
             el('span', { text: l.exp ? t('app.partilha.expira', { quando: ago(l.exp), data: dateTimeFmt.format(new Date(l.exp)) }) : t('app.partilha.semValidade') }),
             el('span', { class: 'share-btns' },
               el('button', { class: 'btn', onclick: async () => toast((await copyText(linkOf(l.id))) ? t('app.partilha.copiada') : t('app.partilha.naoCopiou')) }, icon('i-copy'), t('comum.copiar')),
-              el('button', { class: 'btn danger-outline', onclick: async () => { try { await api('DELETE', '/api/partilhas/' + l.id); toast(t('app.partilha.revogada')); refresh(); } catch (e) { toast(e.message, 'error'); } } }, icon('i-trash'), t('app.partilha.revogar')))));
+              el('button', { class: 'btn danger-outline', onclick: async () => { try { await api('DELETE', '/api/partilhas/' + l.id); toast(t('app.partilha.revogada')); refresh(); } catch (e) { toast(e.message, 'error'); } } }, icon('i-trash'), t('app.partilha.revogar')))),
+          linkEmbeds(l));
       }));
     }
     const select = el('select', { id: 'shareDays', 'aria-label': t('app.partilha.validade') },
       el('option', { value: '1' }, t('app.partilha.dias', { n: 1 })), el('option', { value: '7', selected: true }, t('app.partilha.dias', { n: 7 })), el('option', { value: '30' }, t('app.partilha.dias', { n: 30 })),
       el('option', { value: '90' }, t('app.partilha.dias', { n: 90 })), el('option', { value: '365' }, t('app.partilha.umAno')), el('option', { value: '0' }, t('app.partilha.semValidade')));
+    // A opção para a ligação nova (desligada por omissão): ligada, mostra os nomes das notas que também ficam visíveis
+    const createEmbeds = el('div', { class: 'share-embeds share-embeds-new', hidden: true });
+    const [includeBox, includeLabel] = check('shareEmbeds', false, () => renderCreateEmbeds());
+    function renderCreateEmbeds() {
+      createEmbeds.hidden = !hasEmbeds();
+      if (!embeds.notas.length) { includeBox.checked = false; createEmbeds.replaceChildren(...[excludedNote()].filter(Boolean)); return; }
+      const parts = [includeLabel];
+      if (includeBox.checked) parts.push(el('p', { class: 'share-embed-note', text: t('app.partilha.embutidasVisiveis', { n: embeds.notas.length }) }), names(embeds.notas));
+      const ex = includeBox.checked ? excludedNote() : null;
+      if (ex) parts.push(ex);
+      createEmbeds.replaceChildren(...parts);
+    }
     const create = el('button', {
       class: 'btn primary', onclick: async () => {
         try {
           if (state.dirty) await saveNow();
-          const s = await api('POST', docUrl(p) + '/partilhas', { dias: Number(select.value) });
+          const body = { dias: Number(select.value) };
+          if (includeBox.checked && embeds.notas.length) body.embutidas = embeds.notas.map((n) => n.path);
+          const s = await api('POST', docUrl(p) + '/partilhas', body);
           await refresh();
           toast((await copyText(linkOf(s.id))) ? t('app.partilha.criadaCopiada') : t('app.partilha.criada'));
         } catch (e) { toast(e.message, 'error'); }
@@ -5109,8 +5177,11 @@
     const root = el('div', { class: 'share' },
       el('p', { class: 'share-intro', text: t('app.partilha.intro') }),
       el('div', { class: 'share-create' }, el('label', { for: 'shareDays', text: t('app.partilha.validade') }), select, create),
+      createEmbeds,
       listBox);
     openPanel(t('app.partilha.titulo', { nome: nameOf(p) }), root, 'narrow');
+    // (as notas embutidas veem-se com o texto gravado)
+    if (state.dirty) await saveNow().catch(() => {});
     refresh();
   }
 
@@ -5332,7 +5403,7 @@
           icon('i-share'),
           el('div', { class: 'row-text' },
             el('button', { class: 'share-doc', title: t('app.partilha.abrirNota'), onclick: () => openDoc(l.path, { pin: true }) }, l.path.replace(/\//g, ' / ')),
-            el('span', { class: 'doc-meta', text: t('app.partilha.criadaHa', { quando: ago(l.created) }) + ' · ' + (l.exp ? t('app.partilha.expiraA', { data: dateTimeFmt.format(new Date(l.exp)) }) : t('app.partilha.semValidadeMin')) })),
+            el('span', { class: 'doc-meta', text: t('app.partilha.criadaHa', { quando: ago(l.created) }) + ' · ' + (l.exp ? t('app.partilha.expiraA', { data: dateTimeFmt.format(new Date(l.exp)) }) : t('app.partilha.semValidadeMin')) + (Array.isArray(l.embutidas) ? ' · ' + t('app.partilha.incluiEmbutidas') : '') })),
           el('div', { class: 'sec-btns' },
             el('button', { class: 'btn', onclick: async () => toast((await copyText(linkOf(l.id))) ? t('app.partilha.copiada') : t('app.partilha.naoCopiou')) }, icon('i-copy'), t('comum.copiar')),
             el('button', { class: 'btn danger-outline', onclick: (e) => confirmClick(e.currentTarget, e, { label: t('app.partilha.revogarPergunta'), title: t('app.partilha.revogarDica'), run: async () => {

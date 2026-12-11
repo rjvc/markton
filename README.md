@@ -172,6 +172,8 @@ Markton keeps a version of each note at most every 10 minutes of editing, up to 
 
 Share a read-only link to a note, valid from one day to a year or with no expiry, and revoke it at any time. The public page only gets what it shows: no properties, no HTML comments, no view queries, and links to other notes reduced to their text. Its *About this note* panel (on the right, or behind a button on a phone) has the outline, the tags written in the text, the date of the last change and the word count; never the folder, backlinks or mentions. Encrypted notes can't be shared.
 
+Embedded notes (`![[Note]]`, `![[Note#Section]]` and the embeds inside them) only show their name, unless you turn on **Include embedded notes** for the link. The dialog first lists the notes that will become visible; the link then keeps that list, which follows renames and moves. Those notes show their latest version under the same rules, and `#Section` embeds show only that section. Encrypted, deleted and trashed notes are never included. A note embedded after you shared stays out until you add it: the dialog flags it, and one click adds it. Turning the option off keeps the same link; revoking the link revokes everything.
+
 ### On your phone
 
 <img src=".github/assets/mobile.webp" alt="Markton on a 390 px wide phone: a note in Formatted mode in the light theme, and the home page with today's tasks and the calendar in the dark theme" width="600">
