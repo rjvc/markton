@@ -9,7 +9,7 @@ const MEDIA = 'markton-media'; // imagens dos documentos; apagadas no logout
 // activate); as outras (a app e as bibliotecas da versão antiga) apagam-se
 const LEGACY = { 'folha-api': API, 'folha-media': MEDIA };
 
-const SHELL_FILES = ['/', '/app.js', '/js/i18n.js', '/i18n/en.js', '/i18n/pt-PT.js', '/js/propriedades.js', '/js/etiquetas.js', '/js/cifra.js', '/js/tarefas.js', '/js/vistas.js', '/js/espacos.js', '/js/definicoes.js', '/js/inserir.js', '/js/calendario.js', '/js/callouts.js', '/js/markdown.js', '/js/livepreview.js', '/js/editor.js', '/js/ajuda-api.js', '/style.css', '/ajuda-api.css', '/theme.js', '/icon.svg', '/favicon.ico', '/login', '/login.js', '/manifest.webmanifest'];
+const SHELL_FILES = ['/', '/app.js', '/js/i18n.js', '/i18n/en.js', '/i18n/pt-PT.js', '/js/propriedades.js', '/js/etiquetas.js', '/js/cifra.js', '/js/tarefas.js', '/js/vistas.js', '/js/espacos.js', '/js/definicoes.js', '/js/inserir.js', '/js/calendario.js', '/js/callouts.js', '/js/seccoes.js', '/js/markdown.js', '/js/livepreview.js', '/js/editor.js', '/js/ajuda-api.js', '/style.css', '/ajuda-api.css', '/theme.js', '/icon.svg', '/favicon.ico', '/login', '/login.js', '/manifest.webmanifest'];
 const VENDOR_FILES = [
   '/vendor/markdown-it.min.js', '/vendor/markdown-it-task-lists.min.js', '/vendor/katex/katex.min.js',
   '/vendor/katex/katex.min.css', '/vendor/highlight.min.js', '/vendor/purify.min.js', '/vendor/mermaid.min.js',

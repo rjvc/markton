@@ -1091,6 +1091,8 @@ body.at-page .bar-text { display: none; }
 /* Notas embutidas ![[Nota]] */
 .sheet .embed { display: block; margin: 1em 0; padding: .6em 1em .2em; border: 1px solid var(--rule); border-left: 3px solid var(--nib); border-radius: 8px; background: var(--wash); }
 .sheet .embed .embed-title { display: inline-block; margin-bottom: .3em; font: 600 12.5px/1.4 var(--sans); letter-spacing: .02em; border-bottom: 0; }
+/* (na página pública, o título de uma nota embutida aprovada é só o nome: não é uma ligação) */
+.sheet span.embed-title { color: var(--nib); }
 .sheet .embed .embed-body > :first-child { margin-top: 0; }
 .sheet .embed .embed-body > :last-child { margin-bottom: .6em; }
 .sheet .embed .embed .embed { background: var(--sheet); }
@@ -1191,6 +1193,18 @@ select, .share-url {
 .share-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; font-size: 12px; color: var(--graphite); }
 .share-btns { display: flex; gap: 6px; }
 .share-btns .btn { min-height: 32px; padding: 0 9px; font-size: 12.5px; }
+/* Incluir as notas embutidas (diálogo de partilha): a opção, os nomes das que ficam visíveis e o aviso das novas */
+.share-embeds { display: grid; gap: 6px; font-size: 12.5px; }
+.share-embeds[hidden] { display: none; }
+.share-item .share-embeds { padding-top: 8px; border-top: 1px solid var(--rule); }
+.share-check { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; cursor: pointer; justify-self: start; }
+.share-check input { width: 16px; height: 16px; margin: 0; padding: 0; box-shadow: none; accent-color: var(--nib); }
+.share-embed-note { margin: 0; color: var(--graphite); }
+.share-embed-names { margin: 2px 0 0; padding-left: 18px; display: grid; gap: 2px; }
+.share-embed-names li { overflow-wrap: anywhere; }
+.share-embed-new { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--search-match-border); background: color-mix(in srgb, var(--search-match) 45%, var(--sheet)); color: var(--ink); }
+.share-embed-new p { margin: 0; font-weight: 600; }
+.share-embed-new .btn, .share-embeds > .btn { justify-self: start; min-height: 30px; padding: 0 10px; font-size: 12.5px; }
 .restore-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
 #restoreSummary .share-btns { flex-wrap: wrap; justify-content: flex-end; }
 .btn.danger-outline { color: var(--danger); }

@@ -8,10 +8,27 @@
   const docEl = document.getElementById('pubDoc');
   const isDark = () => document.documentElement.dataset.theme === 'dark';
   let imagens = 'pedir'; // imagens de outros sites: aqui pede-se sempre antes de as carregar (ou nunca, se a app assim estiver)
+  // As notas embutidas que quem partilhou aprovou (se a partilha as incluir): o servidor deixa cada uma no texto como
+  // ![[@N]] e manda aqui o nome, o título (com ![[Nota#Título]]) e o texto que se mostra. Todas as outras ligações e
+  // notas embutidas já chegam só com o texto (lib/publico.js).
+  let embeds = Object.create(null);
+  function resolveEmbed(target) {
+    const m = /^@(\d+)$/.exec(target);
+    const e = m ? embeds[m[1]] : null;
+    if (!e) return null; // não revela outras notas
+    // (sem href: o título é só o nome; doc: o número da nota, para não a repetir dentro dela própria)
+    return { doc: 'n' + e.nota, key: m[1], label: e.titulo ? `${e.nome} › ${e.titulo}` : e.nome, section: e.titulo || '' };
+  }
+  async function loadEmbed(doc, r) {
+    const e = embeds[r.key];
+    // (null: não há esse título na nota; sem texto: a página não chega a mostrá-la, como na app)
+    return { content: !e || e.content === undefined ? null : (e.content ?? '') };
+  }
   const renderer = MarktonMarkdown.create({
     isDark,
     externalImages: () => imagens,
-    resolveWiki: () => null, // não revela outras notas
+    resolveWiki: resolveEmbed,
+    loadEmbed,
     properties: false, // as propriedades não são públicas (o servidor nem as envia)
     // sem renderView: um bloco ```vista mostra só o texto da consulta, nunca notas de quem partilhou
     mediaUrl: (src) => `/p/${encodeURIComponent(id)}/media/${src.slice('/media/'.length)}`
@@ -28,7 +45,8 @@
   }
 
   async function render() {
-    const frag = await renderer.renderFragment(content);
+    // (a nota partilhada é a 'n0': as embutidas contam a profundidade a partir dela, como na app)
+    const frag = await renderer.renderFragment(content, { path: 'n0' });
     docEl.replaceChildren(...frag.childNodes);
     renderOutline();
   }
@@ -145,6 +163,7 @@
       return;
     }
     content = data.content;
+    if (data.embutidas && typeof data.embutidas === 'object') embeds = Object.assign(Object.create(null), data.embutidas);
     if (data.imagens === 'nunca') imagens = 'nunca';
     document.title = data.name + ' | Markton';
     document.getElementById('pubTitle').textContent = data.name;

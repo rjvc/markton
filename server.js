@@ -19,7 +19,6 @@ const { createLimiter, createRate } = require('./lib/limiter');
 const { createTokens } = require('./lib/tokens');
 const { createNotas } = require('./lib/notas');
 const { createMcp } = require('./lib/mcp');
-const { publicBody } = require('./lib/publico');
 const { migrarDados } = require('./lib/migrar');
 const { createRoutes } = require('./lib/api-rotas');
 const { buildOpenapi } = require('./lib/openapi');
@@ -726,7 +725,13 @@ async function handleApi(req, res, url) {
       const body = await readBody(req);
       const days = Number(body.dias);
       if (![0, 1, 7, 30, 90, 365].includes(days)) fail(400, 'erro.validadeInvalida');
-      return sendJson(res, 201, await store.createShare(p, days));
+      // embutidas: as notas embutidas aprovadas (os caminhos que o diálogo mostrou), ou nada
+      return sendJson(res, 201, await store.createShare(p, days, body.embutidas));
+    }
+    // As notas embutidas que uma partilha pode incluir (o diálogo de partilha mostra-as antes de as aprovar)
+    if (action === 'embutidas' && parts.length === 4) {
+      allow(req, 'GET');
+      return sendJson(res, 200, await store.shareEmbeds(p, { t: tDe(req) }));
     }
     fail(404, 'erro.rotaInexistente');
   }
@@ -744,7 +749,10 @@ async function handleApi(req, res, url) {
   }
 
   if (resource === 'partilhas' && parts.length === 3) {
-    allow(req, 'DELETE');
+    allow(req, 'DELETE', 'PUT');
+    // Incluir as notas embutidas (a lista das aprovadas), juntar-lhe as novas ou deixar de as incluir (null): a ligação
+    // fica a mesma
+    if (req.method === 'PUT') return sendJson(res, 200, await store.updateShare(parts[2], (await readBody(req)).embutidas ?? null));
     await store.revokeShare(parts[2]);
     return sendJson(res, 200, { ok: true });
   }
@@ -1171,19 +1179,22 @@ async function handlePublic(req, res, p) {
   const noIndex = { 'X-Robots-Tag': 'noindex, nofollow' };
   const parts = p.split('/').filter(Boolean); // ['p', id, 'media', file] ou ['api','publico',id]
   if (parts[0] === 'api') {
-    const doc = await store.resolveShare(parts[2]);
-    if (!doc || parts.length !== 3) return send(res, 404, JSON.stringify({ error: tDe(req)('erro.ligacaoNaoExiste') }), { ...noIndex, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    const view = parts.length === 3 ? await store.publicView(parts[2], { t: tDe(req) }) : null;
+    if (!view) return send(res, 404, JSON.stringify({ error: tDe(req)('erro.ligacaoNaoExiste') }), { ...noIndex, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     // Quem lê recebe só o que a página mostra: sem propriedades, comentários, caminhos de outras notas nem as
-    // consultas das vistas (lib/publico.js)
-    return send(res, 200, JSON.stringify({ name: doc.name, content: publicBody(doc.content, tDe(req)), updated: doc.updated, exp: doc.exp, imagens: IMAGE_MODE === 'nunca' ? 'nunca' : 'pedir' }), { ...noIndex, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    // consultas das vistas; e, se a partilha as incluir, as notas embutidas aprovadas, com as mesmas regras
+    // (lib/publico.js)
+    return send(res, 200, JSON.stringify({ ...view, imagens: IMAGE_MODE === 'nunca' ? 'nunca' : 'pedir' }), { ...noIndex, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   }
   if (parts.length === 2) {
     return serveStatic(req, res, new URL('/share.html', 'http://localhost'), noIndex);
   }
   if (parts.length === 4 && parts[2] === 'media') {
-    const doc = await store.resolveShare(parts[1]);
-    // Só imagens referidas no texto que a página pública mostra (nem nas propriedades nem em comentários)
-    if (!doc || !publicBody(doc.content).includes('/media/' + parts[3])) return send(res, 404, tDe(req)('erro.naoEncontrado'), { ...noIndex, 'Content-Type': 'text/plain; charset=utf-8' });
+    const view = await store.publicView(parts[1]);
+    // Só imagens referidas no texto que a página pública mostra (nem nas propriedades nem em comentários), o da nota
+    // ou o de uma nota embutida aprovada
+    const shown = view ? [view.content, ...Object.values(view.embutidas || {}).map((e) => e.content || '')] : [];
+    if (!shown.some((c) => c.includes('/media/' + parts[3]))) return send(res, 404, tDe(req)('erro.naoEncontrado'), { ...noIndex, 'Content-Type': 'text/plain; charset=utf-8' });
     return sendMedia(req, res, parts[3]);
   }
   return send(res, 404, tDe(req)('erro.naoEncontrado'), { ...noIndex, 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1269,7 +1280,7 @@ async function serveStatic(req, res, url, extraHeaders = {}) {
 // Ficheiros acessíveis sem sessão: página de login, página pública e o que precisam
 // (o manifesto é pedido pelo browser sem cookies; service worker, ícones e bibliotecas não têm dados)
 const PUBLIC_PATHS = new Set(['/login', '/login.html', '/login.js', '/theme.js', '/style.css', '/icon.svg', '/favicon.ico',
-  '/manifest.webmanifest', '/sw.js', '/share.html', '/js/share.js', '/js/i18n.js', '/i18n/en.js', '/i18n/pt-PT.js', '/js/markdown.js', '/js/callouts.js', '/js/tarefas.js', '/js/propriedades.js', '/js/etiquetas.js']);
+  '/manifest.webmanifest', '/sw.js', '/share.html', '/js/share.js', '/js/i18n.js', '/i18n/en.js', '/i18n/pt-PT.js', '/js/markdown.js', '/js/seccoes.js', '/js/callouts.js', '/js/tarefas.js', '/js/propriedades.js', '/js/etiquetas.js']);
 const isPublicAsset = (pathname) => {
   const p = staticPath(pathname);
   return Boolean(p) && (PUBLIC_PATHS.has(p) || p.startsWith('/vendor/') || p.startsWith('/icons/'));

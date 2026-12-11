@@ -285,46 +285,9 @@
     };
   }
 
-  // As propriedades do topo da nota (frontmatter; as regras estão em js/propriedades.js) não são texto da nota:
-  // não contam para títulos nem para as etiquetas do texto. Aqui ficam trocadas por espaços (as linhas mantêm-se).
-  const maskProps = (text) => (window.MarktonPropriedades ? window.MarktonPropriedades.mask(text) : String(text));
+  /* ---------- Títulos e secções (para [[Nota#Título]] e ![[Nota#Título]]: js/seccoes.js, o mesmo do servidor) ---------- */
 
-  /* ---------- Títulos e secções (para [[Nota#Título]] e ![[Nota#Título]]) ---------- */
-
-  const foldTitle = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/[*_`~[\]]/g, '').replace(/\s+/g, ' ').trim();
-
-  // [{ line (0-based), level, text }] dos títulos "# …" (fora de blocos de código)
-  function headingsOf(text) {
-    const out = [];
-    let fence = null;
-    maskProps(text).split('\n').forEach((line, i) => {
-      const t = line.trim();
-      const f = /^(`{3,}|~{3,})/.exec(t);
-      if (fence) { if (f && t.startsWith(fence)) fence = null; return; }
-      if (f) { fence = f[1]; return; }
-      const m = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(line);
-      if (m && m[2]) out.push({ line: i, level: m[1].length, text: m[2].replace(/\[\[([^[\]|]*\|)?([^[\]]*)\]\]/g, '$2').replace(/[*_`~]/g, '').trim() });
-    });
-    return out;
-  }
-  const findHeading = (text, anchor) => {
-    const want = foldTitle(anchor);
-    const h = headingsOf(text).find((x) => foldTitle(x.text) === want);
-    return h ? h.line : -1;
-  };
-  // A secção de um título: do título até ao próximo do mesmo nível ou acima. null se não existir
-  function sectionOf(text, anchor) {
-    const hs = headingsOf(text);
-    const want = foldTitle(anchor);
-    const i = hs.findIndex((x) => foldTitle(x.text) === want);
-    if (i < 0) return null;
-    const next = hs.slice(i + 1).find((x) => x.level <= hs[i].level);
-    const lines = String(text).split('\n');
-    return lines.slice(hs[i].line, next ? next.line : lines.length).join('\n').replace(/\s+$/, '') + '\n';
-  }
-  // "Nota#Título" -> ["Nota", "Título"]
-  const splitAnchor = (t) => { const i = t.indexOf('#'); return i < 0 ? [t.trim(), ''] : [t.slice(0, i).trim(), t.slice(i + 1).trim()]; };
+  const { headingsOf, findHeading, sectionOf, splitAnchor } = window.MarktonSeccoes;
 
   /* ---------- Índice de uma nota já desenhada (o painel «Sobre esta nota» da app e a página pública) ---------- */
 
@@ -536,7 +499,9 @@
    * opts.resolveWiki(target): { href, path, missing, title } ou null (title: o texto ao passar por cima)
    * opts.mediaUrl(src): reescreve URLs /media/... (página pública)
    * opts.tagLinks: as #etiquetas são ligações (na app)
-   * opts.loadEmbed(path): Promise<{ content }> para as notas embutidas ![[Nota]] (sem isto, ficam como ligações)
+   * opts.loadEmbed(doc, r): Promise<{ content }> para as notas embutidas ![[Nota]] (sem isto, ficam como ligações); r é o
+   *   que resolveWiki devolveu. Na página pública, resolveWiki pode devolver também label (o título da caixa, sem
+   *   ligação: sem href) e section (o título da secção, em vez do que vem no alvo)
    * opts.properties: false esconde a tabela de propriedades (página pública)
    * opts.renderView(consulta, ctx): Promise<elemento> com o resultado de um bloco ```vista (sem isto, o bloco
    *   fica como código: a página pública não consulta outras notas)
@@ -808,11 +773,14 @@
         }
         box = document.createElement('div');
         box.className = 'embed';
-        const head = document.createElement('a');
+        const section = r.section !== undefined ? r.section : anchor;
+        const head = document.createElement(r.href ? 'a' : 'span');
         head.className = 'wikilink embed-title';
-        head.href = r.href;
-        head.dataset.wiki = r.path || target;
-        head.textContent = anchor ? `${nameOfPath(r.doc)} › ${anchor}` : nameOfPath(r.doc);
+        if (r.href) {
+          head.href = r.href;
+          head.dataset.wiki = r.path || target;
+        }
+        head.textContent = r.label || (anchor ? `${nameOfPath(r.doc)} › ${anchor}` : nameOfPath(r.doc));
         const body = document.createElement('div');
         body.className = 'embed-body';
         box.append(head, body);
@@ -820,11 +788,11 @@
         if (chain.includes(r.doc) || chain.length > EMBED_DEPTH) note(t(chain.includes(r.doc) ? 'markdown.jaEmbutida' : 'markdown.demasiadasEmbutidas'));
         else {
           let content = null;
-          try { content = (await opts.loadEmbed(r.doc)).content; } catch { /* sem ligação */ }
+          try { content = (await opts.loadEmbed(r.doc, r)).content; } catch { /* sem ligação */ }
           if (content == null) note(t('markdown.naoCarregou'));
           else {
-            const part = anchor ? sectionOf(content, anchor) : content;
-            if (part == null) note(t('markdown.semTitulo', { titulo: anchor }));
+            const part = section ? sectionOf(content, section) : content;
+            if (part == null) note(t('markdown.semTitulo', { titulo: section }));
             else {
               const sub = build(part, { props: false });
               // O conteúdo embutido não pertence às linhas desta nota (scroll e índice)
