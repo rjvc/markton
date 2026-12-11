@@ -3,6 +3,7 @@
 // decifrar, e os sítios por onde o texto simples podia escapar (servidor, localStorage, IndexedDB, cache offline,
 // pesquisa, tarefas, vistas, calendário, notas embutidas, ligações públicas, anexos).
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 const { devices } = require('@playwright/test');
 const { test, expect, loginOk, logoutUi, openSettings, USER, PASS } = require('./fixtures');
@@ -84,6 +85,51 @@ const guardado = (page, words = [SEGREDO]) => page.evaluate(async (ws) => {
   }
   return found;
 }, words);
+// Uma porta à frente do servidor que se pode desligar, para um «sem rede» que nada do browser contorna. A emulação
+// do Chromium (context.setOffline) não chega: no page.reload, enquanto o documento antigo sai, ela cai por um
+// instante, o documento recebe um «online» a sério e a app grava logo o rascunho (setOnline → saveNow). Esse pedido
+// sai de um documento que já não é o da página: o context.route não o vê e a emulação não o corta, e o servidor
+// recebia a nota antes do tempo. Desligada, a porta fecha a ligação de todos os pedidos, como uma rede em baixo.
+// Guarda o corpo de todos os pedidos que lhe chegam (também os que o Playwright não vê).
+async function redeCortavel(server) {
+  let cortada = false;
+  const corpos = [];
+  const ligacoes = new Set();
+  const proxy = http.createServer((req, res) => {
+    if (cortada) { req.socket.destroy(); return; }
+    const partes = [];
+    req.on('data', (c) => partes.push(c));
+    req.on('end', () => {
+      if (cortada) { req.socket.destroy(); return; }
+      const body = Buffer.concat(partes);
+      if (body.length) corpos.push(body.toString('utf8'));
+      const up = http.request({ host: '127.0.0.1', port: server.port, method: req.method, path: req.url, headers: req.headers }, (r) => {
+        res.writeHead(r.statusCode, r.headers);
+        r.pipe(res);
+      });
+      up.on('error', () => res.destroy());
+      up.end(body);
+    });
+  });
+  proxy.on('connection', (s) => { ligacoes.add(s); s.on('close', () => ligacoes.delete(s)); });
+  await new Promise((ok) => proxy.listen(0, ok));
+  return {
+    base: `http://localhost:${proxy.address().port}`,
+    corpos,
+    // (as ligações abertas também caem: um pedido não volta a sair por uma que ficou de antes)
+    cortar() { cortada = true; for (const s of ligacoes) s.destroy(); },
+    ligar() { cortada = false; },
+    fechar: () => new Promise((ok) => { for (const s of ligacoes) s.destroy(); proxy.close(ok); })
+  };
+}
+// (um teste com a porta: abre-a antes e fecha-a depois)
+const testComRede = test.extend({
+  rede: async ({ server }, use) => {
+    const rede = await redeCortavel(server);
+    await use(rede);
+    await rede.fechar();
+  }
+});
 // O rascunho local de uma nota (o que fica neste dispositivo enquanto a gravação não chega ao servidor)
 const rascunho = (page, p) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), 'markton:rascunho:' + p);
 // O que está à vista na página (sem os campos de frase-passe)
@@ -502,10 +548,13 @@ test('fica fora da pesquisa, das Tarefas, das vistas, do calendário e das notas
   expect((await serverDoc(page, server, `${F}/Com imagem`)).cifrada).toBeUndefined();
 });
 
-test('sem ligação: a cópia offline e o rascunho são o ficheiro cifrado; o que se escreveu recupera-se com a frase-passe', async ({ page, context, server }) => {
+testComRede('sem ligação: a cópia offline e o rascunho são o ficheiro cifrado; o que se escreveu recupera-se com a frase-passe', async ({ page, context, server, rede }) => {
   const P = `${F}/Offline`;
+  // O browser chega ao servidor pela porta que se desliga (os pedidos diretos do teste, como o serverDoc, não)
+  const app = { ...server, base: rede.base };
   // Prova de que o texto nunca sai em claro: o corpo de todos os pedidos deste browser (da página e do service
-  // worker) e todos os ficheiros da pasta de dados do servidor (notas, histórico, lixo) são vistos no fim
+  // worker, vistos pelo Playwright e pela porta) e todos os ficheiros da pasta de dados do servidor (notas,
+  // histórico, lixo) são vistos no fim
   const corpos = [];
   context.on('request', (r) => { const b = r.postData(); if (b) corpos.push(b); });
   const noDisco = (palavra) => {
@@ -519,20 +568,18 @@ test('sem ligação: a cópia offline e o rascunho são o ficheiro cifrado; o qu
     ver(server.dataDir);
     return out;
   };
-  await loginOk(page, server);
+  await loginOk(page, app);
   await createEncrypted(page, server, P);
-  await openNote(page, server, P);
+  await openNote(page, app, P);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();
   await unlock(page);
   await unlocked(page);
   await expect.poll(() => page.evaluate(async (u) => Boolean(await (await caches.open('markton-api')).match(u)), url(P)), { timeout: 15000 }).toBe(true);
 
-  // Sem rede. (Só a emulação do Chromium não chega: um pedido feito na fronteira de uma navegação, como a gravação do
-  // «beforeunload» durante o page.reload abaixo, pode escapar-lhe de vez em quando, e o servidor recebia o rascunho
-  // — cifrado — antes do tempo. As escritas na API também são cortadas na rede do contexto.)
-  const semRede = (route) => (route.request().method() === 'GET' ? route.fallback() : route.abort('internetdisconnected'));
-  await context.route('**/api/**', semRede);
+  // Sem rede: a emulação, para a app saber que está offline, e a porta cortada, para nada chegar ao servidor (ver
+  // redeCortavel)
+  rede.cortar();
   await context.setOffline(true);
   await type(page,'\nOFFLINE-5566 escrito sem rede');
   await expect(page.locator('#status')).toContainText('Sem ligação');
@@ -560,7 +607,7 @@ test('sem ligação: a cópia offline e o rascunho são o ficheiro cifrado; o qu
   expect(await decifrado(page, server, P)).not.toContain('OFFLINE-5566');
 
   // com rede outra vez: segue para o servidor, cifrado
-  await context.unroute('**/api/**', semRede);
+  rede.ligar();
   await context.setOffline(false);
   await expect.poll(() => decifrado(page, server, P), { timeout: 20000 }).toContain('OFFLINE-5566 escrito sem rede');
   expect((await serverDoc(page, server, P)).content).not.toContain('OFFLINE-5566');
@@ -568,7 +615,8 @@ test('sem ligação: a cópia offline e o rascunho são o ficheiro cifrado; o qu
   expect(await guardado(page, [SEGREDO, 'OFFLINE-5566'])).toEqual([]);
   // nenhum pedido levou o texto em claro, e o servidor não o tem em ficheiro nenhum (só cifrado)
   expect(corpos.length).toBeGreaterThan(0);
-  expect(corpos.filter((b) => b.includes('OFFLINE-5566') || b.includes(SEGREDO))).toEqual([]);
+  expect(rede.corpos.length).toBeGreaterThan(0);
+  expect([...corpos, ...rede.corpos].filter((b) => b.includes('OFFLINE-5566') || b.includes(SEGREDO))).toEqual([]);
   expect(noDisco('OFFLINE-5566')).toEqual([]);
 });
 
