@@ -2,6 +2,7 @@
 // Pesquisa nas Definições: a caixa por cima das secções, os comandos («Definições: Tema») e o índice,
 // que tem de ter todas as opções que as secções mostram.
 const { test, expect, login, loginOk } = require('./fixtures');
+const { startServer } = require('../helpers/server');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -248,12 +249,32 @@ test('comandos (Ctrl+Shift+P): «Definições: Tema» leva diretamente à opçã
 });
 
 // As linhas de opções de uma secção (.set-row e .sec-row) têm de ser uma opção do índice ou estar dentro de uma.
-// Devolve o texto das que não são.
-const orphans = () => [...document.querySelectorAll('.settings-body .set-row, .settings-body .sec-row')]
-  .filter((row) => !row.closest('[data-opt]'))
-  .map((row) => row.textContent.trim().slice(0, 80));
+// A exceção são os avisos (role="alert", sem nada que se possa mudar), que não são opções: o de os dados não estarem
+// num volume persistente (lib/persistencia.js) aparece em Dados e backup em qualquer contentor sem volume, incluindo
+// aquele onde estes testes correm. Uma linha com role="alert" e um controlo conta como opção.
+// Devolve as linhas fora do índice: orphans (o texto das que deviam lá estar) e notices (o id dos avisos).
+const outsideIndex = () => {
+  const controls = 'button, input, select, textarea, [role="switch"], [role="radio"]';
+  const text = (row) => row.textContent.trim().slice(0, 80);
+  const notice = (row) => row.matches('[role="alert"]') && !row.querySelector(controls);
+  const rows = [...document.querySelectorAll('.settings-body .set-row, .settings-body .sec-row')].filter((row) => !row.closest('[data-opt]'));
+  return { orphans: rows.filter((row) => !notice(row)).map(text), notices: rows.filter(notice).map((row) => row.id || text(row)) };
+};
 
-test('índice: todas as opções de todas as secções estão na pesquisa (e o índice não tem opções a mais)', async ({ page, server }) => {
+// Com e sem volume persistente (MARKTON_TEST_PERSISTENCIA, só nos testes): sem volume, Dados e backup mostra o aviso,
+// como num `docker run` sem -v; o índice e a pesquisa têm de ser os mesmos nos dois casos.
+for (const [volume, aviso] of [['sim', false], ['nao', true]]) {
+  test(`índice (${aviso ? 'sem' : 'com'} volume persistente): todas as opções de todas as secções estão na pesquisa (e o índice não tem opções a mais)`, async ({ page }) => {
+    const srv = await startServer({ env: { MARKTON_TEST_PERSISTENCIA: volume } });
+    try {
+      await checkIndex(page, { ...srv, base: `http://localhost:${srv.port}` }, aviso);
+    } finally {
+      await srv.stop();
+    }
+  });
+}
+
+async function checkIndex(page, server, aviso) {
   await loginOk(page, server);
   await page.keyboard.press('Control+,');
   const sections = await page.evaluate(() => window.MarktonDefinicoes.SECCOES.map((s) => ({
@@ -264,13 +285,16 @@ test('índice: todas as opções de todas as secções estão na pesquisa (e o �
   const index = new Set(sections.flatMap((s) => s.options.map((o) => o.id)));
 
   let total = 0;
+  const seen = [];
   for (const s of sections) {
     await page.click(`.settings-link[data-section="${s.id}"]`);
     await expect(heading(page)).toHaveText(s.label);
     await expect(page.locator('.settings-body [data-opt]').first(), `"${s.label}" não mostra nenhuma opção`).toBeVisible();
 
-    // nenhuma linha fora do índice
-    expect(await page.evaluate(orphans), `opções de "${s.label}" sem entrada no índice`).toEqual([]);
+    // nenhuma linha fora do índice (os avisos não são opções)
+    const outside = await page.evaluate(outsideIndex);
+    expect(outside.orphans, `opções de "${s.label}" sem entrada no índice`).toEqual([]);
+    seen.push(...outside.notices.map((n) => `${s.id}: ${n}`));
     const shown = await page.evaluate(() => [...document.querySelectorAll('.settings-body [data-opt]')].map((n) => n.dataset.opt));
     expect(shown.length, `"${s.label}" não mostra nenhuma opção`).toBeGreaterThan(0);
     for (const id of shown) {
@@ -284,6 +308,8 @@ test('índice: todas as opções de todas as secções estão na pesquisa (e o �
     total += shown.length;
   }
   expect(total).toBeGreaterThan(35);
+  // o único aviso que a verificação deixou passar é o dos dados, e só sem volume
+  expect(seen).toEqual(aviso ? ['dados: dadosAviso'] : []);
 
   // cada opção encontra-se pelo próprio nome, com a secção ao lado
   for (const s of sections) {
@@ -293,12 +319,27 @@ test('índice: todas as opções de todas as secções estão na pesquisa (e o �
     }
   }
 
-  // a verificação apanha mesmo uma linha desenhada sem passar pelo registo
+  // com o aviso no topo de Dados e backup, as setas e o Enter levam à opção escolhida (não ao aviso)
+  await box(page).fill('dados');
+  const dados = sections.find((s) => s.id === 'dados');
+  await expect(results(page)).toHaveText(dados.options.map((o) => `${o.label} · ${dados.label}`));
+  await box(page).press('ArrowDown');
+  await box(page).press('Enter');
+  await expectFound(page, dados.options[1].id, dados.label);
+  await expect(page.locator('#dadosAviso')).toHaveCount(aviso ? 1 : 0);
+  if (aviso) await expect(page.locator('#dadosAviso')).toBeVisible();
+
+  // a verificação apanha mesmo uma linha desenhada sem passar pelo registo, e um «aviso» com um controlo
   await page.evaluate(() => {
     const row = document.createElement('div');
     row.className = 'set-row';
     row.textContent = 'Opção nova, esquecida no índice';
-    document.querySelector('.settings-body').append(row);
+    const alert = document.createElement('div');
+    alert.className = 'sec-row';
+    alert.setAttribute('role', 'alert');
+    alert.textContent = 'Aviso com um botão';
+    alert.append(document.createElement('button'));
+    document.querySelector('.settings-body').append(row, alert);
   });
-  expect(await page.evaluate(orphans)).toEqual(['Opção nova, esquecida no índice']);
-});
+  expect((await page.evaluate(outsideIndex)).orphans).toEqual(['Opção nova, esquecida no índice', 'Aviso com um botão']);
+}
