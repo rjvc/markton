@@ -62,10 +62,11 @@
   }
 
   // As etiquetas de uma nota: primeiro as das propriedades ("tags: [a, b]"), depois as do texto (sem repetidos,
-  // sem distinguir maiúsculas; fica a primeira forma escrita)
-  function extractTags(text) {
+  // sem distinguir maiúsculas; fica a primeira forma escrita). props: false deixa só as do texto (a página pública
+  // nunca mostra as propriedades, nem as etiquetas que vêm delas)
+  function extractTags(text, { props = true } = {}) {
     const seen = new Map();
-    for (const tag of P.tagsOf(P.parse(text).props)) seen.set(tag.toLowerCase(), tag);
+    if (props) for (const tag of P.tagsOf(P.parse(text).props)) seen.set(tag.toLowerCase(), tag);
     for (const m of stripCode(text).matchAll(TAG_RE)) {
       const tag = cleanTag(m[2]);
       if (tag && !seen.has(tag.toLowerCase())) seen.set(tag.toLowerCase(), tag);

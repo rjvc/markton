@@ -170,7 +170,7 @@ Markton keeps a version of each note at most every 10 minutes of editing, up to 
 
 ![The share dialog for a recipe note, with a read-only public link, its expiry and buttons to copy or revoke it](.github/assets/share.webp)
 
-Share a read-only link to a note, valid from one day to a year or with no expiry, and revoke it at any time. The public page only gets what it shows: no properties, no HTML comments, no view queries, and links to other notes reduced to their text. Encrypted notes can't be shared.
+Share a read-only link to a note, valid from one day to a year or with no expiry, and revoke it at any time. The public page only gets what it shows: no properties, no HTML comments, no view queries, and links to other notes reduced to their text. Its *About this note* panel (on the right, or behind a button on a phone) has the outline, the tags written in the text, the date of the last change and the word count; never the folder, backlinks or mentions. Encrypted notes can't be shared.
 
 ### On your phone
 

@@ -964,17 +964,18 @@ body.at-page .groups { flex: none; }
 .panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 11px; }
 .panel[hidden] { display: none !important; }
 .outline { list-style: none; margin: 0 -6px; padding: 0; overflow-y: auto; flex: 1; }
-.outline button {
+/* (botões na app, ligações na página pública) */
+.outline :is(button, a) {
   width: 100%; display: block; text-align: left; padding: 6px 9px; border: 0; border-radius: 7px;
-  background: transparent; color: var(--ink); font-size: 13px; line-height: 1.35;
+  background: transparent; color: var(--ink); font-size: 13px; line-height: 1.35; text-decoration: none;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.outline button:hover { background: var(--wash); }
-.outline button.active { color: var(--nib); background: var(--nib-soft); }
-.outline .l1 button { font-weight: 600; }
-.outline .l2 button { padding-left: 20px; }
-.outline .l3 button { padding-left: 32px; color: var(--graphite); }
-.outline .l4 button, .outline .l5 button, .outline .l6 button { padding-left: 46px; color: var(--graphite); font-size: 12.5px; }
+.outline :is(button, a):hover { background: var(--wash); }
+.outline :is(button, a).active { color: var(--nib); background: var(--nib-soft); }
+.outline .l1 :is(button, a) { font-weight: 600; }
+.outline .l2 :is(button, a) { padding-left: 20px; }
+.outline .l3 :is(button, a) { padding-left: 32px; color: var(--graphite); }
+.outline :is(.l4, .l5, .l6) :is(button, a) { padding-left: 46px; color: var(--graphite); font-size: 12.5px; }
 
 /* Etiquetas */
 .tag-list { list-style: none; margin: 0 -6px; padding: 0; overflow-y: auto; flex: 1; }
@@ -1219,6 +1220,17 @@ body.at-start .menu .edit-only, body.at-page .menu .edit-only { display: none; }
 }
 @media (max-width: 520px) { .public-bar .badge { display: none; } }
 @media print { .public-bar, .public-foot { display: none !important; } .public-main { padding: 0; } .public-main .sheet { border: 0; box-shadow: none; } }
+/* O painel «Sobre esta nota» da página pública: o mesmo .info da app (ver «Painel "Sobre esta nota"»), por baixo da
+   barra do topo (--pub-bar, medida no js/share.js). Em ecrãs estreitos abre por cima; fechado, fica invisível também
+   para o teclado e os leitores de ecrã */
+.public-layout { display: flex; align-items: flex-start; }
+.public-layout > .public-main { flex: 1; min-width: 0; }
+.public-page .sheet :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: calc(var(--pub-bar, 52px) + 16px); }
+.public-page .sheet :is(h1, h2, h3, h4, h5, h6):focus { outline: none; }
+.public-page .sheet :is(h1, h2, h3, h4, h5, h6):focus-visible { outline: 2px solid var(--nib); outline-offset: 4px; border-radius: 3px; }
+#pubPanelBtn[aria-expanded="true"] { color: var(--nib); }
+.public-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.public-tags .tag { font-size: 12px; }
 
 /* Divisória ajustável entre editor e pré-visualização */
 .splitter {
@@ -1557,6 +1569,17 @@ body.at-page .info { display: none; }
   #infoClose { display: none; }
 }
 @media print { .info { display: none !important; } }
+.public-page .public-info {
+  top: var(--pub-bar, 52px); padding-top: 11px; visibility: hidden;
+  transition: transform .22s ease, visibility 0s linear .22s;
+}
+.public-page.info-open .public-info { visibility: visible; transition: transform .22s ease; }
+.public-page .scrim { top: var(--pub-bar, 52px); }
+@media (prefers-reduced-motion: reduce) { .public-page .public-info, .public-page.info-open .public-info { transition: none; } }
+@media (min-width: 1200px) {
+  .public-page .public-info { position: sticky; bottom: auto; height: calc(100dvh - var(--pub-bar, 52px)); padding-top: 26px; visibility: visible; transition: none; }
+  .public-page .scrim, #pubPanelBtn, #pubPanelClose { display: none; }
+}
 
 /* Definições › Aparência: amostras da cor de destaque */
 .swatches { display: flex; flex-wrap: wrap; gap: 9px; flex: none; }
@@ -1846,7 +1869,7 @@ body.at-page .cifra-aviso, .group.note-locked .cifra-aviso { display: none; }
 @media (pointer: coarse) {
   .icon-btn, .nav-line .icon-btn, .star-btn, .account .icon-btn, .sel-actions .icon-btn, .space-order .icon-btn,
   .space-item > .icon-btn, .doctab-nav, .doctab-new { min-width: 40px; min-height: 40px; }
-  .row, .nav-row, .tag-row, .outline button, .menu button, .slash-menu button, .quick-list li, .h-list button,
+  .row, .nav-row, .tag-row, .outline button, .outline a, .menu button, .slash-menu button, .quick-list li, .h-list button,
   .backlinks button, .start-item, .space-btn, .btn, .chip, .bar-text, .search, .tabs button, .doc-title,
   .sel-bar .icon-btn { min-height: 40px; }
   .row-act { width: 40px; height: 40px; }
