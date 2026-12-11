@@ -595,18 +595,13 @@
 
   let headings = [];
   function renderOutline() {
-    headings = [...els.preview.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => !h.closest('.embed'));
-    els.outline.replaceChildren();
+    // (o mesmo índice que a página pública: js/markdown.js)
+    headings = MarktonMarkdown.outlineHeadings(els.preview);
     if (!headings.length) {
-      els.outline.appendChild(el('li', { class: 'doc-empty', text: state.path ? t('app.docs.semTitulos') : t('app.docs.abreParaIndice') }));
+      els.outline.replaceChildren(el('li', { class: 'doc-empty', text: state.path ? t('app.docs.semTitulos') : t('app.docs.abreParaIndice') }));
       return;
     }
-    headings.forEach((h, i) => {
-      h.id = 'titulo-' + (i + 1);
-      const label = h.textContent.trim() || t('app.docs.semTexto');
-      els.outline.appendChild(el('li', { class: 'l' + h.tagName[1] },
-        el('button', { title: label, text: label, onclick: () => { goToHeading(i); closeDrawer(); } })));
-    });
+    MarktonMarkdown.fillOutline(els.outline, headings, { untitled: t('app.docs.semTexto'), pick: (i) => { goToHeading(i); closeDrawer(); } });
     updateActiveHeading();
   }
 
@@ -636,10 +631,7 @@
 
   function updateActiveHeading() {
     if (!headings.length) return;
-    const top = els.previewPane.scrollTop + 40;
-    let active = 0;
-    for (let i = 0; i < headings.length; i++) { if (headings[i].offsetTop <= top) active = i; else break; }
-    els.outline.querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', i === active));
+    MarktonMarkdown.markOutline(els.outline, MarktonMarkdown.activeHeading(headings, (h) => h.offsetTop, els.previewPane.scrollTop + 40));
   }
 
   async function loadBacklinks() {
@@ -704,7 +696,7 @@
   function updateStats() {
     // as propriedades (o bloco "---" do topo) não contam como texto da nota
     const text = state.path ? MarktonPropriedades.body(editor.getValue()) : '';
-    const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+    const words = MarktonMarkdown.countWords(text);
     const mins = Math.max(1, Math.round(words / 200));
     els.stats.innerHTML = state.path
       ? `<span class="reading">${escapeHtml(t('app.docs.minLeitura', { n: mins }))}<b>·</b></span>${escapeHtml(t('app.docs.palavras', { n: words }))}<span class="chars"><b>·</b>${escapeHtml(t('app.docs.caracteres', { n: text.length }))}</span>`

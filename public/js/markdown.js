@@ -326,6 +326,49 @@
   // "Nota#Título" -> ["Nota", "Título"]
   const splitAnchor = (t) => { const i = t.indexOf('#'); return i < 0 ? [t.trim(), ''] : [t.slice(0, i).trim(), t.slice(i + 1).trim()]; };
 
+  /* ---------- Índice de uma nota já desenhada (o painel «Sobre esta nota» da app e a página pública) ---------- */
+
+  // Os títulos da nota (fora das notas embutidas), cada um com o seu id (titulo-1, titulo-2…)
+  function outlineHeadings(root) {
+    const hs = [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => !h.closest('.embed'));
+    hs.forEach((h, i) => { h.id = 'titulo-' + (i + 1); });
+    return hs;
+  }
+  // A lista do índice (ul.outline): um item por título, com o nível na classe (l1…l6). pick(i) ao escolher um;
+  // link: ligações para #titulo-N (página pública) em vez de botões (app); untitled: o texto de um título vazio
+  function fillOutline(list, headings, { pick, link = false, untitled = '' }) {
+    list.replaceChildren(...headings.map((h, i) => {
+      const label = h.textContent.trim() || untitled;
+      const li = document.createElement('li');
+      li.className = 'l' + h.tagName[1];
+      const b = document.createElement(link ? 'a' : 'button');
+      if (link) b.href = '#' + h.id;
+      else b.type = 'button';
+      b.title = label;
+      b.textContent = label;
+      b.addEventListener('click', (e) => { e.preventDefault(); pick(i); });
+      li.append(b);
+      return li;
+    }));
+  }
+  // O título da secção à vista: o último cujo topo já passou `top` (pos(h): a posição do título, na mesma medida)
+  function activeHeading(headings, pos, top) {
+    let active = 0;
+    for (let i = 0; i < headings.length; i++) { if (pos(headings[i]) <= top) active = i; else break; }
+    return active;
+  }
+  // Marca no índice o título i (e só esse); os leitores de ecrã ouvem-no como a posição atual
+  function markOutline(list, i) {
+    list.querySelectorAll('a, button').forEach((b, j) => {
+      b.classList.toggle('active', j === i);
+      if (j === i) b.setAttribute('aria-current', 'location');
+      else b.removeAttribute('aria-current');
+    });
+  }
+
+  // As palavras de um texto (a barra de estado e o «Sobre esta nota» da app, a página pública)
+  const countWords = (text) => (String(text).match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+
   // O "]]" que fecha uma ligação aberta em `from`, só nos 300 caracteres seguintes (o máximo de uma ligação), ou -1.
   // Procurar no resto do texto fazia cada "[[" sem fecho percorrê-lo todo (tempo quadrático numa linha com muitos).
   const closeWiki = (src, from) => { const i = src.slice(from, from + 302).indexOf(']]'); return i < 0 ? -1 : from + i; };
@@ -819,5 +862,5 @@
     };
   }
 
-  window.MarktonMarkdown = { create, externalImage, externalGen: () => externalGen, escapeHtml, pdfBox, PDF_SRC, headingsOf, findHeading, sectionOf, splitAnchor, dueChip, copyCode, copyButton, blockText, bindCodeCopy };
+  window.MarktonMarkdown = { create, externalImage, externalGen: () => externalGen, escapeHtml, pdfBox, PDF_SRC, headingsOf, findHeading, sectionOf, splitAnchor, outlineHeadings, fillOutline, activeHeading, markOutline, countWords, dueChip, copyCode, copyButton, blockText, bindCodeCopy };
 })();

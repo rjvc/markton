@@ -1335,6 +1335,7 @@
   "publica.naoExiste": "Esta ligação não existe, expirou ou foi revogada.",
   "publica.atualizado": "Atualizado a {data}",
   "publica.atualizadoValida": "Atualizado a {data} · ligação válida até {ate}",
+  "publica.painelDica": "Sobre esta nota: índice e detalhes",
   "ui.documentos": "Documentos",
   "ui.mudarEspacoAtalho": "Mudar de espaço (Alt+S)",
   "ui.espaco": "Espaço",

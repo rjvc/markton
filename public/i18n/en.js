@@ -1335,6 +1335,7 @@
   "publica.naoExiste": "This link doesn't exist, has expired or was revoked.",
   "publica.atualizado": "Updated {data}",
   "publica.atualizadoValida": "Updated {data} · link valid until {ate}",
+  "publica.painelDica": "About this note: outline and details",
   "ui.documentos": "Notes",
   "ui.mudarEspacoAtalho": "Switch space (Alt+S)",
   "ui.espaco": "Space",
