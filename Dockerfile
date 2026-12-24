@@ -1,6 +1,6 @@
 # The base image is pinned by digest: the 22-alpine tag moves, the digest says exactly what gets built.
 # Dependabot proposes the new digest when the base image is updated (.github/dependabot.yml).
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 LABEL org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production \
     PORT=3000 \
